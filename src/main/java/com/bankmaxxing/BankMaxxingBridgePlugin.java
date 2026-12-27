@@ -329,7 +329,7 @@ public class BankMaxxingBridgePlugin extends Plugin
 	private BridgeClient.SyncResult send(Account account, List<LayoutTab> tabs, BridgeClient.Applied applied) throws IOException
 	{
 		String code = BridgeClient.normalizePairCode(config.pairCode());
-		if (code.length() != 6)
+		if (!BridgeClient.isPairCode(code))
 		{
 			throw new BridgeClient.UnknownCodeException("Not connected yet.");
 		}
@@ -344,7 +344,7 @@ public class BankMaxxingBridgePlugin extends Plugin
 	public void fetchChanges()
 	{
 		String code = BridgeClient.normalizePairCode(config.pairCode());
-		if (code.length() != 6)
+		if (!BridgeClient.isPairCode(code))
 		{
 			panel.setStatus("Not connected yet. Click Sync and open 07bank first.", true);
 			return;
