@@ -6,10 +6,10 @@ All layout design, visual 8-column editing, and AI assistance live in the BankMa
 
 ## What This Plugin Does
 
-1. **Read-Only Bank Scan:** Caches your bank's unique item IDs, names, and quantities locally when you open your bank in-game.
-2. **Explicit 1-Click Sync:** When you click **1. Sync Bank to Studio**, sends your item list to your 6-character Pair Code session.
+1. **Read-Only Item Scan:** Caches your bank's unique item IDs, names, and quantities locally when you open your bank in-game. Sync and copy add what you are wearing and carrying at that moment.
+2. **Explicit 1-Click Sync:** When you click **1. Sync Bank to Studio**, sends that list to your 6-character Pair Code session.
 3. **Pull & Apply with Auto-Backup:** When you click **3. Pull & Apply Layouts** with your bank closed, previews every tab, saves a local JSON backup in `~/.runelite/bankmaxxing-backups/`, and writes your tabs via RuneLite's `ConfigManager`.
-4. **Restore & Offline TSV:** Restore your previous tag setup anytime, or copy your bank TSV to clipboard without touching the network.
+4. **Restore & Offline TSV:** Restore your previous tag setup anytime, or copy the same item list as TSV to your clipboard without touching the network.
 
 ## Layouts and Your Own Tabs
 

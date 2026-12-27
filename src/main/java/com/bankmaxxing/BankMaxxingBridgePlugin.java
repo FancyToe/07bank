@@ -11,11 +11,8 @@ import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
 import java.awt.image.BufferedImage;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -25,8 +22,6 @@ import javax.swing.SwingUtilities;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.InventoryID;
-import net.runelite.api.Item;
-import net.runelite.api.ItemComposition;
 import net.runelite.api.ItemContainer;
 import net.runelite.api.events.ItemContainerChanged;
 import net.runelite.api.gameval.InterfaceID;
@@ -48,7 +43,7 @@ import okhttp3.OkHttpClient;
 @Slf4j
 @PluginDescriptor(
 	name = "BankMaxxing Bridge",
-	description = "Optional bridge for BankMaxxing Web Studio: syncs your bank items on demand and applies bank tag tabs and layouts with automatic backup.",
+	description = "Optional bridge for BankMaxxing Web Studio: syncs your bank, worn and carried items on demand and applies bank tag tabs and layouts with automatic backup.",
 	tags = {"bank", "tags", "layouts", "sync", "bridge"}
 )
 public class BankMaxxingBridgePlugin extends Plugin
@@ -161,33 +156,7 @@ public class BankMaxxingBridgePlugin extends Plugin
 		{
 			return;
 		}
-		Map<Integer, BankItem> unique = new LinkedHashMap<>();
-		for (Item item : container.getItems())
-		{
-			int rawId = item.getId();
-			int qty = item.getQuantity();
-			if (rawId <= 0 || qty <= 0)
-			{
-				continue;
-			}
-			int canonicalId = itemManager.canonicalize(rawId);
-			ItemComposition comp = itemManager.getItemComposition(canonicalId);
-			String name = comp != null && comp.getName() != null ? comp.getName() : ("Item #" + canonicalId);
-			if ("null".equalsIgnoreCase(name) || "Bank filler".equalsIgnoreCase(name))
-			{
-				continue;
-			}
-			BankItem prev = unique.get(canonicalId);
-			if (prev != null)
-			{
-				unique.put(canonicalId, new BankItem(canonicalId, prev.getName(), prev.getQuantity() + qty));
-			}
-			else
-			{
-				unique.put(canonicalId, new BankItem(canonicalId, name, qty));
-			}
-		}
-		cachedBank = Collections.unmodifiableList(new ArrayList<>(unique.values()));
+		cachedBank = BankSnapshot.add(itemManager, Collections.emptyList(), container);
 		if (panel != null)
 		{
 			panel.setBankCount(cachedBank.size());
@@ -204,25 +173,35 @@ public class BankMaxxingBridgePlugin extends Plugin
 
 	public void syncBankToStudio(String pairCode)
 	{
-		List<BankItem> snapshot = cachedBank;
-		if (snapshot.isEmpty())
+		clientThread.invokeLater(() ->
 		{
-			clientThread.invokeLater(() ->
+			List<BankItem> items = ownedItems();
+			if (items.isEmpty())
 			{
-				ItemContainer bank = client.getItemContainer(InventoryID.BANK);
-				if (bank != null)
-				{
-					captureBankSnapshot(bank);
-					runSyncAsync(pairCode, cachedBank);
-				}
-				else
-				{
-					panel.setStatus("Open your bank in-game first so the bridge can read your items.", true);
-				}
-			});
-			return;
+				panel.setStatus("Open your bank in-game first so the bridge can read your items.", true);
+				return;
+			}
+			runSyncAsync(pairCode, items);
+		});
+	}
+
+	/**
+	 * The bank plus what is worn and carried right now. Empty until the bank has been read.
+	 * Client thread only.
+	 */
+	private List<BankItem> ownedItems()
+	{
+		if (cachedBank.isEmpty())
+		{
+			captureBankSnapshot(client.getItemContainer(InventoryID.BANK));
 		}
-		runSyncAsync(pairCode, snapshot);
+		if (cachedBank.isEmpty())
+		{
+			return cachedBank;
+		}
+		return BankSnapshot.add(itemManager, cachedBank,
+			client.getItemContainer(InventoryID.INVENTORY),
+			client.getItemContainer(InventoryID.EQUIPMENT));
 	}
 
 	private void runSyncAsync(String pairCode, List<BankItem> items)
@@ -438,20 +417,26 @@ public class BankMaxxingBridgePlugin extends Plugin
 
 	public void copyBankTsvToClipboard()
 	{
-		List<BankItem> snapshot = cachedBank;
-		if (snapshot.isEmpty())
+		clientThread.invokeLater(() ->
 		{
-			panel.setStatus("Open your bank in-game first so the bridge can read your items.", true);
-			return;
-		}
-		StringBuilder sb = new StringBuilder("Item id\tItem name\tItem quantity\n");
-		for (BankItem item : snapshot)
-		{
-			sb.append(item.getId()).append('\t')
-				.append(item.getName()).append('\t')
-				.append(item.getQuantity()).append('\n');
-		}
-		Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(sb.toString()), null);
-		panel.setStatus("Copied " + snapshot.size() + " bank items (TSV) to clipboard.", false);
+			List<BankItem> items = ownedItems();
+			if (items.isEmpty())
+			{
+				panel.setStatus("Open your bank in-game first so the bridge can read your items.", true);
+				return;
+			}
+			StringBuilder sb = new StringBuilder("Item id\tItem name\tItem quantity\n");
+			for (BankItem item : items)
+			{
+				sb.append(item.getId()).append('\t')
+					.append(item.getName()).append('\t')
+					.append(item.getQuantity()).append('\n');
+			}
+			SwingUtilities.invokeLater(() ->
+			{
+				Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(sb.toString()), null);
+				panel.setStatus("Copied " + items.size() + " items (bank, worn and carried) to clipboard.", false);
+			});
+		});
 	}
 }
