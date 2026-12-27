@@ -67,7 +67,7 @@ public class BridgeClientTest
 
 		BridgeClient.PulledLayout pulled = BridgeClient.parsePulledLayout(gson, json);
 		assertTrue(pulled.isHasPendingLayout());
-		assertEquals("BankMaxxing Layout", pulled.getPlanTitle());
+		assertEquals("07bank Layout", pulled.getPlanTitle());
 		assertEquals(3, pulled.getTabs().size());
 		assertEquals("chambers", pulled.getTabs().get(0).getId());
 		assertEquals(20997, pulled.getTabs().get(0).getIconId());
@@ -95,6 +95,9 @@ public class BridgeClientTest
 		assertEquals("ABC123", withoutTabs.get("code").getAsString());
 		assertEquals(1, withoutTabs.getAsJsonArray("bankItems").size());
 		assertFalse(withoutTabs.has("tabs"));
+
+		com.google.gson.JsonObject noTabsInGame = BridgeClient.buildSyncBankPayload("ABC123", items, java.util.Collections.emptyList());
+		assertEquals(0, noTabsInGame.getAsJsonArray("tabs").size());
 
 		java.util.Map<Integer, Integer> slots = new java.util.LinkedHashMap<>();
 		slots.put(4, 26219);

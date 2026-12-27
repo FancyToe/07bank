@@ -30,8 +30,8 @@ public class BankMaxxingBridgePanel extends PluginPanel
 
 	private final JTextField pairCodeField = new JTextField();
 	private final JLabel bankStatusLabel = new JLabel("Open your bank in-game to scan");
-	private final JButton syncButton = new JButton("1. Sync Bank to Studio");
-	private final JButton openStudioButton = new JButton("2. Open Web Studio");
+	private final JButton syncButton = new JButton("1. Sync Bank to 07bank");
+	private final JButton openStudioButton = new JButton("2. Open 07bank");
 	private final JButton pullButton = new JButton("3. Pull & Apply Layouts");
 	private final JButton restoreButton = new JButton("Restore Backup");
 	private final JButton copyTsvButton = new JButton("Copy Bank TSV");
@@ -52,13 +52,13 @@ public class BankMaxxingBridgePanel extends PluginPanel
 		content.setBorder(new EmptyBorder(10, 10, 10, 10));
 
 		// Title
-		JLabel title = new JLabel("BankMaxxing Bridge");
+		JLabel title = new JLabel("07bank Bridge");
 		title.setForeground(new Color(255, 152, 31));
 		title.setFont(title.getFont().deriveFont(Font.BOLD, 15f));
 		title.setAlignmentX(Component.LEFT_ALIGNMENT);
 		content.add(title);
 
-		JLabel subtitle = new JLabel("Optional Web Studio sync bridge");
+		JLabel subtitle = new JLabel("Optional website sync bridge");
 		subtitle.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		subtitle.setFont(subtitle.getFont().deriveFont(11f));
 		subtitle.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -73,7 +73,7 @@ public class BankMaxxingBridgePanel extends PluginPanel
 		content.add(Box.createVerticalStrut(10));
 
 		// Pair Code input
-		JLabel codeLabel = new JLabel("6-Char Pair Code (from Web Studio):");
+		JLabel codeLabel = new JLabel("6-Char Pair Code (from 07bank):");
 		codeLabel.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		codeLabel.setFont(codeLabel.getFont().deriveFont(11f));
 		codeLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -126,7 +126,7 @@ public class BankMaxxingBridgePanel extends PluginPanel
 			new EmptyBorder(6, 6, 6, 6)
 		));
 		statusArea.setAlignmentX(Component.LEFT_ALIGNMENT);
-		statusArea.setText("Only Item IDs, names & quantities are sent when you click Sync. Never your RSN.");
+		statusArea.setText("Sync sends only the IDs, names & quantities of your bank, worn and carried items, plus your bank tag tabs. Never your RSN.");
 		content.add(statusArea);
 
 		add(content, BorderLayout.NORTH);
