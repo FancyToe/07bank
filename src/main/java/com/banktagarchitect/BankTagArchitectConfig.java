@@ -33,7 +33,7 @@ public interface BankTagArchitectConfig extends Config
 	)
 	default LlmProvider provider()
 	{
-		return LlmProvider.GEMINI;
+		return LlmProvider.HOSTED;
 	}
 
 	@ConfigItem(

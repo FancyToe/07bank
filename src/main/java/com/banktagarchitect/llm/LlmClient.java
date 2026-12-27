@@ -2,11 +2,13 @@ package com.banktagarchitect.llm;
 
 import com.banktagarchitect.BankTagArchitectConfig;
 import com.banktagarchitect.LlmProvider;
+import com.banktagarchitect.model.BankItem;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
@@ -31,25 +33,30 @@ public class LlmClient
 		this.gson = gson;
 	}
 
-	public String generateRawJson(BankTagArchitectConfig config, String systemPrompt, String userPrompt) throws IOException
+	public String generateRawJson(
+		BankTagArchitectConfig config,
+		String systemPrompt,
+		String userPrompt,
+		List<BankItem> bankItems,
+		List<String> selectedActivities,
+		String customPrompt
+	) throws IOException
 	{
 		LlmProvider provider = config.provider();
 		String apiKey = config.apiKey() == null ? "" : config.apiKey().trim();
 
-		if (provider.isRequiresApiKey())
+		if (provider.isExternalCloud() && !config.externalConsent())
 		{
-			if (!config.externalConsent())
-			{
-				throw new IllegalStateException(
-					"Please enable 'Consent to send bank list to LLM' in Bank Tag Architect settings first."
-				);
-			}
-			if (apiKey.isEmpty())
-			{
-				throw new IllegalStateException(
-					"API Key is required for " + provider.getDisplayName() + ". Set it in plugin settings or switch to Ollama (Local)."
-				);
-			}
+			throw new IllegalStateException(
+				"Please enable 'Consent to send bank list to LLM' in Bank Tag Architect settings first."
+			);
+		}
+		if (provider.isRequiresApiKey() && apiKey.isEmpty())
+		{
+			throw new IllegalStateException(
+				"API Key is required for " + provider.getDisplayName()
+					+ ". Set it in plugin settings or switch to BankMaxxing Hosted / Ollama."
+			);
 		}
 
 		String model = (config.modelOverride() != null && !config.modelOverride().trim().isEmpty())
@@ -62,6 +69,8 @@ public class LlmClient
 
 		switch (provider)
 		{
+			case HOSTED:
+				return callHosted(endpoint, config, bankItems, selectedActivities, customPrompt);
 			case OPENAI:
 			case OPENROUTER:
 				return callOpenAiCompatible(endpoint, apiKey, model, systemPrompt, userPrompt, provider == LlmProvider.OPENROUTER);
@@ -74,6 +83,46 @@ public class LlmClient
 			default:
 				throw new IllegalArgumentException("Unsupported LLM provider: " + provider);
 		}
+	}
+
+	private String callHosted(
+		String endpoint,
+		BankTagArchitectConfig config,
+		List<BankItem> bankItems,
+		List<String> selectedActivities,
+		String customPrompt
+	) throws IOException
+	{
+		JsonObject body = new JsonObject();
+		JsonArray itemsArr = new JsonArray();
+		for (BankItem item : bankItems)
+		{
+			JsonObject obj = new JsonObject();
+			obj.addProperty("id", item.getId());
+			obj.addProperty("name", item.getName());
+			obj.addProperty("quantity", item.getQuantity());
+			itemsArr.add(obj);
+		}
+		body.add("bankItems", itemsArr);
+
+		JsonArray actArr = new JsonArray();
+		for (String act : selectedActivities)
+		{
+			actArr.add(act);
+		}
+		body.add("activities", actArr);
+		body.addProperty("customPrompt", customPrompt == null ? "" : customPrompt.trim());
+		body.addProperty("layoutStyle", config.layoutStyle().name());
+		body.addProperty("includeStorageTabs", config.includeStorageTabs());
+		body.addProperty("runePouchInAllLoadouts", config.runePouchInAllLoadouts());
+
+		Request req = new Request.Builder()
+			.url(endpoint)
+			.header("Content-Type", "application/json")
+			.post(RequestBody.create(JSON, gson.toJson(body)))
+			.build();
+
+		return execute(req);
 	}
 
 	private String callOpenAiCompatible(
@@ -250,7 +299,7 @@ public class LlmClient
 			if (!response.isSuccessful())
 			{
 				String snippet = body.length() > 300 ? body.substring(0, 300) + "..." : body;
-				throw new IOException("LLM API error HTTP " + response.code() + ": " + snippet);
+				throw new IOException("API error HTTP " + response.code() + ": " + snippet);
 			}
 			return body;
 		}

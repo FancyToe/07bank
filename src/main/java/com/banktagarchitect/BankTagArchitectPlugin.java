@@ -36,16 +36,19 @@ import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
 import net.runelite.client.util.ImageUtil;
+import net.runelite.client.util.LinkBrowser;
 import okhttp3.OkHttpClient;
 
 @Slf4j
 @PluginDescriptor(
 	name = "Bank Tag Architect",
-	description = "AI-powered Bank Tag Layout generator that scans your bank and builds optimal boss, activity, and storage tabs",
+	description = "Hybrid AI-powered Bank Tag Layout generator — 1-click layouts inside RuneLite or open in BankMaxxing Web Studio",
 	tags = {"bank", "tags", "layouts", "ai", "llm", "sort"}
 )
 public class BankTagArchitectPlugin extends Plugin
 {
+	private static final String WEB_STUDIO_URL = "https://bankmaxxing-api-900045045030.us-east1.run.app";
+
 	@Inject
 	private Client client;
 
@@ -94,9 +97,15 @@ public class BankTagArchitectPlugin extends Plugin
 		panel = new BankTagArchitectPanel(new BankTagArchitectPanel.Actions()
 		{
 			@Override
-			public void onGenerateAndApply(List<String> selectedActivities, String customPrompt)
+			public void onGenerate(List<String> selectedActivities, String customPrompt)
 			{
-				generateAndApplyAsync(selectedActivities, customPrompt);
+				generatePreviewAsync(selectedActivities, customPrompt);
+			}
+
+			@Override
+			public void onApplyPlan(ArchitectPlan plan)
+			{
+				applyPlanAsync(plan);
 			}
 
 			@Override
@@ -115,6 +124,18 @@ public class BankTagArchitectPlugin extends Plugin
 			public void onCopyLastImportStrings()
 			{
 				copyLastImportStrings();
+			}
+
+			@Override
+			public void onCopyBankTsv()
+			{
+				copyBankTsv();
+			}
+
+			@Override
+			public void onOpenWebStudio()
+			{
+				LinkBrowser.browse(WEB_STUDIO_URL);
 			}
 		});
 
@@ -161,7 +182,7 @@ public class BankTagArchitectPlugin extends Plugin
 			ItemComposition comp = itemManager.getItemComposition(item.getId());
 			if (comp.getPlaceholderTemplateId() != -1)
 			{
-				continue; // skip empty bank placeholders
+				continue;
 			}
 			items.add(new BankItem(item.getId(), comp.getName(), item.getQuantity()));
 		}
@@ -170,7 +191,7 @@ public class BankTagArchitectPlugin extends Plugin
 		panel.updateBankCount(items.size());
 	}
 
-	private void generateAndApplyAsync(List<String> selectedActivities, String customPrompt)
+	private void generatePreviewAsync(List<String> selectedActivities, String customPrompt)
 	{
 		List<BankItem> snapshot = lastScannedBank;
 		if (snapshot.isEmpty())
@@ -179,13 +200,12 @@ public class BankTagArchitectPlugin extends Plugin
 			return;
 		}
 
-		panel.setBusy(true, "Backing up tags & contacting " + config.provider().getDisplayName() + "...");
+		panel.setBusy(true, "Generating layouts via " + config.provider().getDisplayName() + "...");
 
 		executor.submit(() ->
 		{
 			try
 			{
-				backupManager.createBackup();
 				String systemPrompt = promptBuilder.buildSystemPrompt(config);
 				String userPrompt = promptBuilder.buildUserPrompt(
 					snapshot,
@@ -194,17 +214,41 @@ public class BankTagArchitectPlugin extends Plugin
 					bankTagWriter.getExistingTabNames()
 				);
 
-				String rawJson = llmClient.generateRawJson(config, systemPrompt, userPrompt);
+				String rawJson = llmClient.generateRawJson(
+					config,
+					systemPrompt,
+					userPrompt,
+					snapshot,
+					selectedActivities,
+					customPrompt
+				);
 				ArchitectPlan plan = layoutValidator.parseAndValidate(rawJson, snapshot);
-				bankTagWriter.applyPlan(plan, config.replaceExistingTabs());
-
 				lastPlan = plan;
+				panel.promptPreviewAndApply(plan, config.replaceExistingTabs());
+			}
+			catch (Exception ex)
+			{
+				log.warn("Bank Tag Architect generation failed", ex);
+				panel.showError(ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName());
+			}
+		});
+	}
+
+	private void applyPlanAsync(ArchitectPlan plan)
+	{
+		panel.setBusy(true, "Backing up tags & applying " + plan.getTabs().size() + " tabs...");
+		executor.submit(() ->
+		{
+			try
+			{
+				backupManager.createBackup();
+				bankTagWriter.applyPlan(plan, config.replaceExistingTabs());
 				panel.showSuccess(plan);
 			}
 			catch (Exception ex)
 			{
-				log.warn("Bank Tag Architect failed", ex);
-				panel.showError(ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName());
+				log.warn("Bank Tag Architect apply failed", ex);
+				panel.showError("Apply failed: " + ex.getMessage());
 			}
 		});
 	}
@@ -262,6 +306,23 @@ public class BankTagArchitectPlugin extends Plugin
 			.collect(Collectors.joining("\n\n"));
 		Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(all), null);
 		panel.setBusy(false, "Copied " + plan.getTabs().size() + " import strings to clipboard!");
+	}
+
+	private void copyBankTsv()
+	{
+		List<BankItem> snapshot = lastScannedBank;
+		if (snapshot.isEmpty())
+		{
+			panel.showError("Open your bank in-game first so I can scan your items.");
+			return;
+		}
+		StringBuilder sb = new StringBuilder("Item id\tItem name\tItem quantity\n");
+		for (BankItem item : snapshot)
+		{
+			sb.append(item.getId()).append('\t').append(item.getName()).append('\t').append(item.getQuantity()).append('\n');
+		}
+		Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(sb.toString()), null);
+		panel.setBusy(false, "Copied " + snapshot.size() + " bank items (TSV) — paste into Web Studio!");
 	}
 
 	@Provides
