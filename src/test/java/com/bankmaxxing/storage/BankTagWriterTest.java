@@ -9,9 +9,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,6 +21,7 @@ import net.runelite.client.game.ItemVariationMapping;
 import net.runelite.client.plugins.banktags.TagManager;
 import net.runelite.client.plugins.banktags.tabs.Layout;
 import net.runelite.client.plugins.banktags.tabs.LayoutManager;
+import net.runelite.client.util.Filepath;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -246,34 +245,32 @@ public class BankTagWriterTest
 		List<BackupManager.Backup> recent = backups.recentBackups(10);
 		assertEquals(2, recent.size());
 		assertTrue(recent.get(0).getLabel(), recent.get(0).getLabel().endsWith("(1 tab, before a restore)"));
-		assertTrue(backups.latestBackup().get().getFile().getFileName().toString().startsWith("backup-"));
+		assertTrue(backups.latestBackup().get().getFile().getFileName().startsWith("backup-"));
 	}
 
 	@Test
-	public void listsTheNewestBackupsOfThisProfileFromBothFolders() throws Exception
+	public void listsTheNewestBackupsOfThisProfile() throws Exception
 	{
-		File dir = folder.newFolder("07bank-backups");
-		File oldDir = folder.newFolder("bankmaxxing-backups");
-		write(oldDir, "backup-20200101-000000.json", "{\"banktags.tagtabs\":\"old\"}");
+		File dir = folder.newFolder("07bank-bridge");
+		write(dir, "backup-20200101-000000.json", "{\"banktags.tagtabs\":\"old\"}");
 		write(dir, "backup-20210101-000000-000.json", "{\"profile\":\"99\",\"banktags.tagtabs\":\"x\"}");
 		write(dir, "backup-20210102-000000-000.json", "not json");
-		BackupManager backups = backups(dir, oldDir);
+		BackupManager backups = backups(dir);
 
 		assertEquals("1 Jan 2020, 00:00:00 (1 tab)", backups.recentBackups(10).get(0).getLabel());
 		assertEquals(1, backups.recentBackups(10).size());
 		backups.restore(backups.latestBackup().get());
 		assertEquals("old", store.get("banktags.tagtabs"));
 
-		Path newer = backups.createBackup();
-		assertEquals(dir.toPath(), newer.getParent());
+		Filepath newer = backups.createBackup();
+		assertTrue(new File(dir, newer.getFileName()).isFile());
 		assertEquals(newer, backups.latestBackup().get().getFile());
 		assertEquals(1, backups.recentBackups(1).size());
 	}
 
-	private BackupManager backups(File dir, File... older)
+	private BackupManager backups(File dir)
 	{
-		return new BackupManager(configManager, new Gson(), dir.toPath(),
-			Arrays.stream(older).map(File::toPath).toArray(Path[]::new));
+		return new BackupManager(configManager, new Gson(), Filepath.Unchecked.getRooted(dir.toPath()));
 	}
 
 	private static void write(File dir, String name, String text) throws Exception
