@@ -9,5 +9,5 @@ Instructions for any AI coding agent. Read `README.md` first.
 - **Addresses:** the default server URL is https://07bank.app. RuneLite saves setting defaults into the player's profile, so earlier installs still call the old `run.app` address, which must keep serving.
 - **Layouts:** built-in bank tags read `banktags.layout_<tag>`; the Bank Tag Layouts Hub plugin shows a built-in layout when a tab has one.
 - **Accounts:** the random ID is stored in RuneLite's per-account settings (`accountId`). A cached bank belongs to one account and is dropped when the account changes. Tag tabs themselves belong to the RuneLite profile, so accounts on one profile share them.
-- **Status:** tests and CI pass; not yet tried in game.
+- **Status:** Sync, Send, Apply and Undo tried in game by the owner on 2026-12-27. Not on the Plugin Hub yet.
 - **Git:** work on a side branch. Do not push to `main` unless the owner asks for it.
