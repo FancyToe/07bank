@@ -29,12 +29,12 @@ public class BankMaxxingBridgePanel extends PluginPanel
 	private final BankMaxxingBridgeConfig config;
 
 	private final JTextField pairCodeField = new JTextField();
-	private final JLabel bankStatusLabel = new JLabel("Open your bank in-game to scan");
+	private final JLabel bankStatusLabel = new JLabel("Items: open your bank to read them");
 	private final JButton syncButton = new JButton("1. Sync Bank to 07bank");
 	private final JButton openStudioButton = new JButton("2. Open 07bank");
 	private final JButton pullButton = new JButton("3. Pull & Apply Layouts");
-	private final JButton restoreButton = new JButton("Restore Backup");
-	private final JButton copyTsvButton = new JButton("Copy Bank TSV");
+	private final JButton restoreButton = new JButton("Restore");
+	private final JButton copyTsvButton = new JButton("Copy bank");
 	private final JTextArea statusArea = new JTextArea(4, 18);
 
 	public BankMaxxingBridgePanel(BankMaxxingBridgePlugin plugin, BankMaxxingBridgeConfig config)
@@ -73,7 +73,7 @@ public class BankMaxxingBridgePanel extends PluginPanel
 		content.add(Box.createVerticalStrut(10));
 
 		// Pair Code input
-		JLabel codeLabel = new JLabel("6-Char Pair Code (from 07bank):");
+		JLabel codeLabel = new JLabel("Pair code from 07bank (6 characters):");
 		codeLabel.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		codeLabel.setFont(codeLabel.getFont().deriveFont(11f));
 		codeLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -103,18 +103,6 @@ public class BankMaxxingBridgePanel extends PluginPanel
 		content.add(pullButton);
 		content.add(Box.createVerticalStrut(12));
 
-		// Secondary safety utilities
-		JPanel utilRow = new JPanel(new GridLayout(1, 2, 6, 0));
-		utilRow.setBackground(ColorScheme.DARK_GRAY_COLOR);
-		utilRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
-		utilRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-		restoreButton.addActionListener(e -> plugin.restoreLastBackup());
-		copyTsvButton.addActionListener(e -> plugin.copyBankTsvToClipboard());
-		utilRow.add(restoreButton);
-		utilRow.add(copyTsvButton);
-		content.add(utilRow);
-		content.add(Box.createVerticalStrut(10));
-
 		// Status readout
 		statusArea.setEditable(false);
 		statusArea.setLineWrap(true);
@@ -128,6 +116,20 @@ public class BankMaxxingBridgePanel extends PluginPanel
 		statusArea.setAlignmentX(Component.LEFT_ALIGNMENT);
 		statusArea.setText("Sync sends only the IDs, names & quantities of your bank, worn and carried items, plus your bank tag tabs. Never your RSN.");
 		content.add(statusArea);
+		content.add(Box.createVerticalStrut(10));
+
+		// Secondary safety utilities
+		JPanel utilRow = new JPanel(new GridLayout(1, 2, 6, 0));
+		utilRow.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		utilRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
+		utilRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+		restoreButton.setToolTipText("Put your bank tags back to the last backup");
+		copyTsvButton.setToolTipText("Copy your item list as TSV");
+		restoreButton.addActionListener(e -> plugin.restoreLastBackup());
+		copyTsvButton.addActionListener(e -> plugin.copyBankTsvToClipboard());
+		utilRow.add(restoreButton);
+		utilRow.add(copyTsvButton);
+		content.add(utilRow);
 
 		add(content, BorderLayout.NORTH);
 	}
@@ -161,7 +163,7 @@ public class BankMaxxingBridgePanel extends PluginPanel
 	{
 		SwingUtilities.invokeLater(() ->
 		{
-			bankStatusLabel.setText("Bank cached: " + count + " unique items");
+			bankStatusLabel.setText("Items: " + count + " read from your bank");
 			bankStatusLabel.setForeground(new Color(82, 214, 138));
 		});
 	}
