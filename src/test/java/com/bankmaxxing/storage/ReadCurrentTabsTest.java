@@ -32,7 +32,7 @@ public class ReadCurrentTabsTest
 			.thenAnswer(i -> store.keySet().stream()
 				.filter(k -> k.startsWith(i.<String>getArgument(0)))
 				.collect(Collectors.toList()));
-		writer = new BankTagWriter(configManager, null);
+		writer = new BankTagWriter(configManager);
 	}
 
 	@Test

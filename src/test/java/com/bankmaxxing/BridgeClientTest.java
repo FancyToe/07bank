@@ -67,7 +67,7 @@ public class BridgeClientTest
 
 		BridgeClient.PulledLayout pulled = BridgeClient.parsePulledLayout(gson, json);
 		assertTrue(pulled.isHasPendingLayout());
-		assertEquals("BankMaxxing Layout", pulled.getPlanTitle());
+		assertEquals("07bank Layout", pulled.getPlanTitle());
 		assertEquals(3, pulled.getTabs().size());
 		assertEquals("chambers", pulled.getTabs().get(0).getId());
 		assertEquals(20997, pulled.getTabs().get(0).getIconId());

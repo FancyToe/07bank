@@ -34,3 +34,12 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
     options.release.set(11)
 }
+
+// Starts a RuneLite development client with this plugin loaded: gradlew run
+tasks.register('run', JavaExec) {
+    group = 'application'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.bankmaxxing.BankMaxxingBridgePluginTest'
+    jvmArgs '-ea'
+    args '--developer-mode'
+}
