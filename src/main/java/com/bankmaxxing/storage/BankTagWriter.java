@@ -2,8 +2,14 @@ package com.bankmaxxing.storage;
 
 import com.bankmaxxing.BankMaxxingBridgeConfig;
 import com.bankmaxxing.model.LayoutTab;
+import com.bankmaxxing.model.TabChanges;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -12,17 +18,19 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
+import lombok.Value;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.game.ItemVariationMapping;
 import net.runelite.client.util.Text;
 
 /**
- * Writes pulled layouts into the settings of RuneLite's built-in Bank Tags plugin.
- * The Bank Tag Layouts Hub plugin shows a built-in layout when a tab has one, so
- * this single format serves both.
+ * Reads the player's tag tabs and writes the changes made on 07bank into the settings of
+ * RuneLite's built-in Bank Tags plugin. The Bank Tag Layouts Hub plugin shows a built-in
+ * layout when a tab has one, so this single format serves both.
  *
- * The player's own tabs and tags are left alone. To do that the plugin records
- * which tabs it created ({@code owned_<tab>}) and which item tags it added
- * ({@code added_<tab>}).
+ * A tab is only changed if it still looks like the version 07bank last saw. The plugin also
+ * records which tags of a tab 07bank knows ({@code added_<tab>}): those are removed when their
+ * item leaves the tab there, and any other tag stays.
  */
 public class BankTagWriter
 {
@@ -34,11 +42,35 @@ public class BankTagWriter
 	static final String ICON_PREFIX = "icon_";
 	static final String LAYOUT_PREFIX = "layout_";
 	static final String HIDDEN_PREFIX = "hidden_";
-	static final String OWNED_PREFIX = "owned_";
 	static final String ADDED_PREFIX = "added_";
 	private static final int ITEMS_PER_ROW = 8;
+	private static final int MAX_SLOT = 799;
 
 	private final ConfigManager configManager;
+
+	/** What applying a set of changes does, by tab name. */
+	@Value
+	public static class Outcome
+	{
+		List<String> updated;
+		List<String> added;
+		List<String> removed;
+		boolean reordered;
+		/** Left alone, because they are not what 07bank last saw. */
+		List<String> skipped;
+
+		public boolean isEmpty()
+		{
+			return updated.isEmpty() && added.isEmpty() && removed.isEmpty() && !reordered;
+		}
+
+		public List<String> writtenTabs()
+		{
+			List<String> names = new ArrayList<>(updated);
+			names.addAll(added);
+			return names;
+		}
+	}
 
 	public BankTagWriter(ConfigManager configManager)
 	{
@@ -53,197 +85,428 @@ public class BankTagWriter
 	}
 
 	/**
-	 * The tab name each pulled tab will be written to, in the same order. A name the
-	 * player already uses for their own tab or layout gets a numbered suffix.
+	 * The player's tag tabs as they look in game, in tab order. Reads RuneLite's built-in
+	 * layouts first, then the Bank Tag Layouts Hub plugin's, which itself shows the built-in
+	 * layout when a tab has both.
+	 *
+	 * @param bankOrder item ids in bank order, which is how RuneLite shows a tab without a layout
 	 */
-	public List<String> targetNames(List<LayoutTab> tabs, boolean replaceExisting)
+	public List<LayoutTab> readCurrentTabs(List<Integer> bankOrder)
 	{
-		Set<String> existing = new HashSet<>(getExistingTabNames());
-		Set<String> incoming = tabs.stream().map(LayoutTab::getId).collect(Collectors.toSet());
-		Set<String> names = new LinkedHashSet<>();
+		Set<String> tabNames = new LinkedHashSet<>(getExistingTabNames());
+		Map<String, Set<Integer>> tagged = taggedItems(tabNames, bankOrder);
 
-		for (LayoutTab tab : tabs)
+		List<LayoutTab> result = new ArrayList<>();
+		for (String name : tabNames)
 		{
-			String name = tab.getId();
-			int suffix = 2;
-			while (names.contains(name)
-				|| (!name.equals(tab.getId()) && incoming.contains(name))
-				|| isPlayersOwn(name, existing, replaceExisting))
+			Map<Integer, Integer> slots = readBuiltInLayout(name);
+			if (slots.isEmpty())
 			{
-				name = tab.getId() + "_" + suffix++;
+				slots = readHubLayout(name);
 			}
-			names.add(name);
+			addUnplaced(slots, tagged.getOrDefault(name, Collections.emptySet()));
+			if (slots.isEmpty())
+			{
+				continue;
+			}
+			int icon = parseInt(configManager.getConfiguration(BANK_TAGS_GROUP, "icon_" + name));
+			result.add(new LayoutTab(name, name, icon > 0 ? icon : slots.values().iterator().next(), slots, rev(name, slots)));
 		}
-		return new ArrayList<>(names);
-	}
-
-	public List<String> applyTabs(List<LayoutTab> tabs, boolean replaceExisting)
-	{
-		forgetRemovedTabs();
-		List<String> names = targetNames(tabs, replaceExisting);
-		if (replaceExisting)
-		{
-			deleteExistingTabs();
-		}
-
-		for (int i = 0; i < tabs.size(); i++)
-		{
-			writeTab(names.get(i), tabs.get(i));
-		}
-
-		Set<String> tabOrder = new LinkedHashSet<>(names);
-		tabOrder.addAll(getExistingTabNames());
-		configManager.setConfiguration(BANK_TAGS_GROUP, TAG_TABS_KEY, Text.toCSV(tabOrder));
-		configManager.setConfiguration(BANK_TAGS_GROUP, "useTabs", "true");
-
-		// Recorded after the tab list, so forgetRemovedTabs() never sees a tab we own as missing
-		for (String name : names)
-		{
-			configManager.setConfiguration(BRIDGE_GROUP, OWNED_PREFIX + name, "true");
-		}
-		return names;
+		return result;
 	}
 
 	/**
-	 * Stop treating a tab as ours once it leaves the tab list, so a tab the player
-	 * later makes under the same name is not overwritten.
+	 * Fingerprint of a tab in two halves: its stored settings, and the layout as shown. The first
+	 * can change without the player seeing a difference, and the second depends on what is in the
+	 * bank, so a tab counts as unchanged when either half is the same.
 	 */
-	public void forgetRemovedTabs()
+	private String rev(String name, Map<Integer, Integer> shown)
 	{
-		Set<String> existing = new HashSet<>(getExistingTabNames());
-		for (String name : keySuffixes(BRIDGE_GROUP, OWNED_PREFIX))
-		{
-			if (!existing.contains(name))
-			{
-				configManager.unsetConfiguration(BRIDGE_GROUP, OWNED_PREFIX + name);
-			}
-		}
+		String stored = configManager.getConfiguration(BANK_TAGS_GROUP, LAYOUT_PREFIX + name)
+			+ "|" + configManager.getConfiguration(BANK_TAG_LAYOUTS_GROUP, LAYOUT_PREFIX + name)
+			+ "|" + tagKeys(name);
+		return hash(stored) + "." + hash(new TreeMap<>(shown).toString());
 	}
 
-	private boolean isPlayersOwn(String name, Set<String> existingTabs, boolean replaceExisting)
+	private static boolean isSameVersion(String rev, String base)
 	{
-		if (configManager.getConfiguration(BRIDGE_GROUP, OWNED_PREFIX + name) != null)
+		if (base == null)
 		{
 			return false;
 		}
-		boolean isTab = existingTabs.contains(name);
-		boolean hasLayout = configManager.getConfiguration(BANK_TAGS_GROUP, LAYOUT_PREFIX + name) != null;
-		// Replacing deletes every tab first, leaving only layouts that belong to no tab
-		return replaceExisting ? hasLayout && !isTab : hasLayout || isTab;
+		String[] now = rev.split("\\.");
+		String[] then = base.split("\\.");
+		return then.length == 2 && (now[0].equals(then[0]) || now[1].equals(then[1]));
 	}
 
-	private void writeTab(String name, LayoutTab tab)
+	private static String hash(String text)
 	{
-		Set<Integer> wanted = new LinkedHashSet<>(tab.getSlotToItemId().values());
-		Set<Integer> added = readCsv(BRIDGE_GROUP, ADDED_PREFIX + name).stream()
-			.map(Integer::valueOf)
-			.collect(Collectors.toCollection(LinkedHashSet::new));
-
-		// Untag items an earlier pull tagged that have since left the tab
-		added.removeIf(itemId ->
+		try
 		{
-			if (wanted.contains(itemId))
+			byte[] digest = MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
+			StringBuilder hex = new StringBuilder();
+			for (int i = 0; i < 8; i++)
 			{
-				return false;
+				hex.append(String.format("%02x", digest[i]));
 			}
-			removeTags(String.valueOf(itemId), Set.of(name));
-			return true;
+			return hex.toString();
+		}
+		catch (NoSuchAlgorithmException ex)
+		{
+			throw new IllegalStateException(ex);
+		}
+	}
+
+	/** Tab name to the items tagged into it, in bank order with items not in the bank last. */
+	private Map<String, Set<Integer>> taggedItems(Set<String> tabNames, List<Integer> bankOrder)
+	{
+		Map<Integer, Set<String>> tagsByKey = new TreeMap<>();
+		String prefix = BANK_TAGS_GROUP + ".item_";
+		for (String fullKey : configManager.getConfigurationKeys(prefix))
+		{
+			int key = parseInt(fullKey.substring(prefix.length()));
+			String raw = configManager.getConfiguration(BANK_TAGS_GROUP, "item_" + key);
+			if (key == 0 || raw == null)
+			{
+				continue;
+			}
+			Set<String> tags = Text.fromCSV(raw).stream().map(Text::standardize).collect(Collectors.toSet());
+			tags.retainAll(tabNames);
+			tagsByKey.put(key, tags);
+		}
+
+		Map<String, Set<Integer>> result = new HashMap<>();
+		for (int itemId : bankOrder)
+		{
+			// A negative key tags every variation of an item, such as all doses of a potion
+			for (int key : new int[]{itemId, -ItemVariationMapping.map(itemId)})
+			{
+				for (String tag : tagsByKey.getOrDefault(key, Collections.emptySet()))
+				{
+					result.computeIfAbsent(tag, k -> new LinkedHashSet<>()).add(itemId);
+				}
+			}
+		}
+		tagsByKey.forEach((key, tags) ->
+		{
+			if (key > 0)
+			{
+				tags.forEach(tag -> result.computeIfAbsent(tag, k -> new LinkedHashSet<>()).add(key));
+			}
+		});
+		return result;
+	}
+
+	/** One item id per slot, -1 for an empty slot. */
+	private Map<Integer, Integer> readBuiltInLayout(String name)
+	{
+		Map<Integer, Integer> slots = new TreeMap<>();
+		String raw = configManager.getConfiguration(BANK_TAGS_GROUP, "layout_" + name);
+		if (raw != null)
+		{
+			String[] ids = raw.split(",");
+			for (int slot = 0; slot < ids.length && slot <= MAX_SLOT; slot++)
+			{
+				int itemId = parseInt(ids[slot]);
+				if (itemId > 0)
+				{
+					slots.put(slot, itemId);
+				}
+			}
+		}
+		return slots;
+	}
+
+	/** itemId:slot pairs. */
+	private Map<Integer, Integer> readHubLayout(String name)
+	{
+		Map<Integer, Integer> slots = new TreeMap<>();
+		String raw = configManager.getConfiguration(BANK_TAG_LAYOUTS_GROUP, "layout_" + name);
+		if (raw != null)
+		{
+			for (String entry : raw.split(","))
+			{
+				String[] pair = entry.trim().split(":");
+				if (pair.length != 2 || !pair[1].trim().matches("\\d{1,3}"))
+				{
+					continue;
+				}
+				int itemId = parseInt(pair[0]);
+				int slot = parseInt(pair[1]);
+				if (itemId > 0 && slot <= MAX_SLOT)
+				{
+					slots.putIfAbsent(slot, itemId);
+				}
+			}
+		}
+		return slots;
+	}
+
+	/** RuneLite drops tagged items a layout leaves out into its first empty slots. */
+	private static void addUnplaced(Map<Integer, Integer> slots, Set<Integer> tagged)
+	{
+		Set<Integer> placed = slots.values().stream().map(ItemVariationMapping::map).collect(Collectors.toSet());
+		Set<Integer> placedIds = new HashSet<>(slots.values());
+		boolean hasLayout = !slots.isEmpty();
+		int next = 0;
+		for (int itemId : tagged)
+		{
+			// A layout slot also shows other variations of its item, such as another dose
+			if (placedIds.contains(itemId) || (hasLayout && placed.contains(ItemVariationMapping.map(itemId))))
+			{
+				continue;
+			}
+			while (slots.containsKey(next))
+			{
+				next++;
+			}
+			if (next > MAX_SLOT)
+			{
+				return;
+			}
+			slots.put(next, itemId);
+		}
+	}
+
+	private static int parseInt(String raw)
+	{
+		try
+		{
+			return raw == null ? 0 : Integer.parseInt(raw.trim());
+		}
+		catch (NumberFormatException ex)
+		{
+			return 0;
+		}
+	}
+
+	/** Records the tags 07bank has seen, after a sync that sent {@code tabs}. */
+	public void markSynced(List<LayoutTab> tabs)
+	{
+		for (LayoutTab tab : tabs)
+		{
+			Set<Integer> groups = variationGroups(tab.getSlotToItemId().values());
+			// A tag for all variations of an item is only visible while one of them is
+			writeKeys(ADDED_PREFIX + tab.getId(), tagKeys(tab.getId()).stream()
+				.filter(key -> key > 0 || groups.contains(-key))
+				.collect(Collectors.toCollection(TreeSet::new)));
+		}
+	}
+
+	/** What {@link #apply} would do right now. */
+	public Outcome preview(TabChanges changes, List<Integer> bankOrder)
+	{
+		List<String> existing = new ArrayList<>(new LinkedHashSet<>(getExistingTabNames()));
+		Map<String, LayoutTab> shown = new HashMap<>();
+		readCurrentTabs(bankOrder).forEach(tab -> shown.put(tab.getId(), tab));
+
+		List<String> updated = new ArrayList<>();
+		List<String> added = new ArrayList<>();
+		List<String> removed = new ArrayList<>();
+		List<String> skipped = new ArrayList<>();
+		for (LayoutTab tab : changes.getUpsert())
+		{
+			String name = Text.standardize(tab.getId());
+			LayoutTab current = shown.get(name);
+			if (tab.getRev() == null)
+			{
+				// 07bank never saw this name in game. A tab without items holds nothing to lose.
+				(current == null ? added : skipped).add(name);
+			}
+			else
+			{
+				(current != null && isSameVersion(current.getRev(), tab.getRev()) ? updated : skipped).add(name);
+			}
+		}
+		changes.getRemove().forEach((rawName, base) ->
+		{
+			String name = Text.standardize(rawName);
+			if (existing.contains(name))
+			{
+				LayoutTab current = shown.get(name);
+				(current == null || isSameVersion(current.getRev(), base) ? removed : skipped).add(name);
+			}
 		});
 
-		for (Integer itemId : wanted)
+		List<String> kept = new ArrayList<>(existing);
+		kept.removeAll(removed);
+		List<String> merged = mergeOrder(changes, existing, added, removed);
+		merged.retainAll(kept);
+		return new Outcome(updated, added, removed, !merged.equals(kept), skipped);
+	}
+
+	/** Applies the changes to every tab that is still the version 07bank last saw. */
+	public Outcome apply(TabChanges changes, List<Integer> bankOrder)
+	{
+		Outcome outcome = preview(changes, bankOrder);
+		List<String> order = mergeOrder(changes, getExistingTabNames(), outcome.getAdded(), outcome.getRemoved());
+		Map<String, Map<Integer, Integer>> shown = new HashMap<>();
+		readCurrentTabs(bankOrder).forEach(tab -> shown.put(tab.getId(), tab.getSlotToItemId()));
+
+		outcome.getRemoved().forEach(this::deleteTab);
+		for (LayoutTab tab : changes.getUpsert())
 		{
-			if (addTag(itemId, name))
+			String name = Text.standardize(tab.getId());
+			if (outcome.getAdded().contains(name))
 			{
-				added.add(itemId);
+				configManager.unsetConfiguration(BRIDGE_GROUP, ADDED_PREFIX + name);
+			}
+			if (outcome.writtenTabs().contains(name))
+			{
+				writeTab(name, tab, shown.getOrDefault(name, Collections.emptyMap()));
 			}
 		}
 
-		writeCsv(BRIDGE_GROUP, ADDED_PREFIX + name,
-			added.stream().map(String::valueOf).collect(Collectors.toList()));
+		writeCsv(BANK_TAGS_GROUP, TAG_TABS_KEY, order);
+		configManager.setConfiguration(BANK_TAGS_GROUP, "useTabs", "true");
+		return outcome;
+	}
+
+	/**
+	 * The tab list after applying. The in-game order stays unless tabs were moved on 07bank.
+	 * A tab that only one side has follows the one it follows there.
+	 */
+	private static List<String> mergeOrder(TabChanges changes, List<String> existing, List<String> added, List<String> removed)
+	{
+		Set<String> wanted = new LinkedHashSet<>(existing);
+		wanted.addAll(added);
+		wanted.removeAll(removed);
+		List<String> web = changes.getOrder().stream()
+			.map(Text::standardize).distinct().filter(wanted::contains).collect(Collectors.toList());
+		List<String> game = existing.stream().distinct().filter(wanted::contains).collect(Collectors.toList());
+
+		List<String> result = new ArrayList<>(changes.isReordered() ? web : game);
+		insertMissing(result, changes.isReordered() ? game : web);
+		insertMissing(result, added);
+		return result;
+	}
+
+	private static void insertMissing(List<String> target, List<String> source)
+	{
+		for (int i = 0; i < source.size(); i++)
+		{
+			if (!target.contains(source.get(i)))
+			{
+				// The one before it is in the list by now
+				target.add(i == 0 ? 0 : target.indexOf(source.get(i - 1)) + 1, source.get(i));
+			}
+		}
+	}
+
+	private void writeTab(String name, LayoutTab tab, Map<Integer, Integer> shown)
+	{
+		Set<Integer> design = new LinkedHashSet<>(tab.getSlotToItemId().values());
+		Set<Integer> designGroups = variationGroups(design);
+		Set<Integer> known = readCsv(BRIDGE_GROUP, ADDED_PREFIX + name).stream()
+			.map(BankTagWriter::parseInt)
+			.collect(Collectors.toCollection(TreeSet::new));
+
+		// Untag items that left the tab on 07bank
+		known.removeIf(key ->
+		{
+			boolean inDesign = key > 0 ? design.contains(key) : designGroups.contains(-key);
+			// An item behind another variation, such as another dose, stays with that one
+			boolean behindAnother = key > 0 && !shown.containsValue(key) && designGroups.contains(ItemVariationMapping.map(key));
+			if (inDesign || behindAnother)
+			{
+				return false;
+			}
+			removeTag(key, name);
+			return true;
+		});
+
+		for (Integer itemId : design)
+		{
+			addTag(itemId, name);
+			known.add(itemId);
+		}
+
+		writeKeys(ADDED_PREFIX + name, known);
 		configManager.setConfiguration(BANK_TAGS_GROUP, ICON_PREFIX + name, String.valueOf(tab.getIconId()));
 		writeLayout(name, tab.getSlotToItemId());
 	}
 
 	/**
 	 * RuneLite's layout format is one item id per bank slot, -1 for an empty slot.
-	 * Items the player tagged into this tab go below the design; left out, RuneLite
+	 * Items the player tagged into this tab since go below the design; left out, RuneLite
 	 * would drop them into its empty slots.
 	 */
 	private void writeLayout(String name, Map<Integer, Integer> design)
 	{
+		Set<Integer> designGroups = variationGroups(design.values());
 		TreeMap<Integer, Integer> slots = new TreeMap<>(design);
-		int next = slots.isEmpty() ? 0 : (slots.lastKey() / ITEMS_PER_ROW + 1) * ITEMS_PER_ROW;
-		for (Integer itemId : taggedItems(name))
+		int next = (slots.lastKey() / ITEMS_PER_ROW + 1) * ITEMS_PER_ROW;
+		for (Integer key : tagKeys(name))
 		{
-			if (!design.containsValue(itemId))
+			if (key > 0 && !designGroups.contains(ItemVariationMapping.map(key)) && next <= MAX_SLOT)
 			{
-				slots.put(next++, itemId);
+				slots.put(next++, key);
 			}
 		}
 
-		int[] layout = new int[slots.isEmpty() ? 0 : slots.lastKey() + 1];
+		int[] layout = new int[slots.lastKey() + 1];
 		Arrays.fill(layout, -1);
 		slots.forEach((slot, itemId) -> layout[slot] = itemId);
 		writeCsv(BANK_TAGS_GROUP, LAYOUT_PREFIX + name,
 			Arrays.stream(layout).mapToObj(String::valueOf).collect(Collectors.toList()));
 	}
 
-	/** Deletes the tag tabs in the tab list. Tags that have no tab are kept. */
-	private void deleteExistingTabs()
+	/** Deletes a tag tab with its tags. The caller updates the tab list. */
+	private void deleteTab(String name)
 	{
-		Set<String> doomed = new HashSet<>(getExistingTabNames());
-		configManager.unsetConfiguration(BANK_TAGS_GROUP, TAG_TABS_KEY);
-
-		for (String id : keySuffixes(BANK_TAGS_GROUP, ITEM_PREFIX))
-		{
-			removeTags(id, doomed);
-		}
-		for (String name : doomed)
-		{
-			configManager.unsetConfiguration(BANK_TAGS_GROUP, ICON_PREFIX + name);
-			configManager.unsetConfiguration(BANK_TAGS_GROUP, LAYOUT_PREFIX + name);
-			configManager.unsetConfiguration(BANK_TAGS_GROUP, HIDDEN_PREFIX + name);
-			configManager.unsetConfiguration(BANK_TAG_LAYOUTS_GROUP, LAYOUT_PREFIX + name);
-			configManager.unsetConfiguration(BRIDGE_GROUP, ADDED_PREFIX + name);
-			configManager.unsetConfiguration(BRIDGE_GROUP, OWNED_PREFIX + name);
-		}
+		tagKeys(name).forEach(key -> removeTag(key, name));
+		configManager.unsetConfiguration(BANK_TAGS_GROUP, ICON_PREFIX + name);
+		configManager.unsetConfiguration(BANK_TAGS_GROUP, LAYOUT_PREFIX + name);
+		configManager.unsetConfiguration(BANK_TAGS_GROUP, HIDDEN_PREFIX + name);
+		configManager.unsetConfiguration(BANK_TAG_LAYOUTS_GROUP, LAYOUT_PREFIX + name);
+		configManager.unsetConfiguration(BRIDGE_GROUP, ADDED_PREFIX + name);
 	}
 
-	private Set<Integer> taggedItems(String name)
+	private static Set<Integer> variationGroups(Iterable<Integer> itemIds)
 	{
-		Set<Integer> items = new TreeSet<>();
+		Set<Integer> groups = new HashSet<>();
+		itemIds.forEach(id -> groups.add(ItemVariationMapping.map(id)));
+		return groups;
+	}
+
+	/** The item ids tagged into a tab. A negative id stands for every variation of an item. */
+	private Set<Integer> tagKeys(String name)
+	{
+		Set<Integer> keys = new TreeSet<>();
 		for (String id : keySuffixes(BANK_TAGS_GROUP, ITEM_PREFIX))
 		{
-			// Negative ids are RuneLite's variation tags, which have no single item to place
-			if (!id.startsWith("-") && readCsv(BANK_TAGS_GROUP, ITEM_PREFIX + id).stream()
+			int key = parseInt(id);
+			if (key != 0 && readCsv(BANK_TAGS_GROUP, ITEM_PREFIX + key).stream()
 				.anyMatch(t -> Text.standardize(t).equals(name)))
 			{
-				items.add(Integer.valueOf(id));
+				keys.add(key);
 			}
 		}
-		return items;
+		return keys;
 	}
 
-	/** @return true if the item did not have the tag yet */
-	private boolean addTag(int itemId, String name)
+	private void addTag(int itemId, String name)
 	{
 		List<String> tags = readCsv(BANK_TAGS_GROUP, ITEM_PREFIX + itemId);
-		if (tags.stream().anyMatch(t -> Text.standardize(t).equals(name)))
+		if (tags.stream().noneMatch(t -> Text.standardize(t).equals(name)))
 		{
-			return false;
+			tags.add(name);
+			writeCsv(BANK_TAGS_GROUP, ITEM_PREFIX + itemId, tags);
 		}
-		tags.add(name);
-		writeCsv(BANK_TAGS_GROUP, ITEM_PREFIX + itemId, tags);
-		return true;
 	}
 
-	private void removeTags(String itemKeyId, Set<String> names)
+	private void removeTag(int key, String name)
 	{
-		List<String> tags = readCsv(BANK_TAGS_GROUP, ITEM_PREFIX + itemKeyId);
-		if (tags.removeIf(t -> names.contains(Text.standardize(t))))
+		List<String> tags = readCsv(BANK_TAGS_GROUP, ITEM_PREFIX + key);
+		if (tags.removeIf(t -> Text.standardize(t).equals(name)))
 		{
-			writeCsv(BANK_TAGS_GROUP, ITEM_PREFIX + itemKeyId, tags);
+			writeCsv(BANK_TAGS_GROUP, ITEM_PREFIX + key, tags);
 		}
+	}
+
+	private void writeKeys(String key, Set<Integer> ids)
+	{
+		writeCsv(BRIDGE_GROUP, key, ids.stream().map(String::valueOf).collect(Collectors.toList()));
 	}
 
 	private List<String> keySuffixes(String group, String keyPrefix)

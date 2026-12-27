@@ -9,6 +9,7 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.awt.Insets;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -28,14 +29,16 @@ public class BankMaxxingBridgePanel extends PluginPanel
 	private final BankMaxxingBridgePlugin plugin;
 	private final BankMaxxingBridgeConfig config;
 
-	private final JTextField pairCodeField = new JTextField();
-	private final JLabel bankStatusLabel = new JLabel("Open your bank in-game to scan");
-	private final JButton syncButton = new JButton("1. Sync Bank to 07bank");
-	private final JButton openStudioButton = new JButton("2. Open 07bank");
-	private final JButton pullButton = new JButton("3. Pull & Apply Layouts");
-	private final JButton restoreButton = new JButton("Restore Backup");
-	private final JButton copyTsvButton = new JButton("Copy Bank TSV");
-	private final JTextArea statusArea = new JTextArea(4, 18);
+	private final JLabel bankStatusLabel = new JLabel();
+	private final JButton syncButton = new JButton("Sync and open 07bank");
+	private final JButton applyButton = new JButton("Apply changes from 07bank");
+	private final JButton undoButton = new JButton("Undo last apply");
+	private final JButton backupsButton = new JButton("Backups...");
+	private final JButton openButton = new JButton("Open 07bank");
+	private final JButton copyButton = new JButton("Copy bank");
+	private final JTextField codeField = new JTextField();
+	private final JPanel codeRow = new JPanel(new BorderLayout(0, 3));
+	private final JTextArea statusArea = new JTextArea(5, 18);
 
 	public BankMaxxingBridgePanel(BankMaxxingBridgePlugin plugin, BankMaxxingBridgeConfig config)
 	{
@@ -57,13 +60,7 @@ public class BankMaxxingBridgePanel extends PluginPanel
 		title.setFont(title.getFont().deriveFont(Font.BOLD, 15f));
 		title.setAlignmentX(Component.LEFT_ALIGNMENT);
 		content.add(title);
-
-		JLabel subtitle = new JLabel("Optional website sync bridge");
-		subtitle.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
-		subtitle.setFont(subtitle.getFont().deriveFont(11f));
-		subtitle.setAlignmentX(Component.LEFT_ALIGNMENT);
-		content.add(subtitle);
-		content.add(Box.createVerticalStrut(10));
+		content.add(Box.createVerticalStrut(8));
 
 		// Bank scan status badge
 		bankStatusLabel.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
@@ -72,48 +69,16 @@ public class BankMaxxingBridgePanel extends PluginPanel
 		content.add(bankStatusLabel);
 		content.add(Box.createVerticalStrut(10));
 
-		// Pair Code input
-		JLabel codeLabel = new JLabel("6-Char Pair Code (from 07bank):");
-		codeLabel.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
-		codeLabel.setFont(codeLabel.getFont().deriveFont(11f));
-		codeLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
-		content.add(codeLabel);
-		content.add(Box.createVerticalStrut(4));
-
-		pairCodeField.setText(config.pairCode());
-		pairCodeField.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
-		pairCodeField.setAlignmentX(Component.LEFT_ALIGNMENT);
-		pairCodeField.setFont(new Font(Font.MONOSPACED, Font.BOLD, 13));
-		content.add(pairCodeField);
-		content.add(Box.createVerticalStrut(10));
-
-		// Primary 3-step Bridge Workflow
 		styleButton(syncButton, new Color(212, 140, 28), Color.BLACK);
-		styleButton(openStudioButton, ColorScheme.DARKER_GRAY_COLOR, Color.WHITE);
-		styleButton(pullButton, new Color(46, 133, 85), Color.WHITE);
-
-		syncButton.addActionListener(e -> plugin.syncBankToStudio(getEnteredPairCode()));
-		openStudioButton.addActionListener(e -> LinkBrowser.browse(BridgeClient.sanitizeBaseUrl(config.studioUrl())));
-		pullButton.addActionListener(e -> plugin.pullAndApplyFromStudio(getEnteredPairCode()));
-
+		styleButton(applyButton, new Color(46, 133, 85), Color.WHITE);
+		syncButton.setToolTipText("Sends your items and tag tabs, and opens 07bank connected to this client");
+		applyButton.setToolTipText("Shows what will change first. Close your bank before applying.");
+		syncButton.addActionListener(e -> plugin.syncAndOpen());
+		applyButton.addActionListener(e -> plugin.fetchChanges());
 		content.add(syncButton);
 		content.add(Box.createVerticalStrut(6));
-		content.add(openStudioButton);
-		content.add(Box.createVerticalStrut(6));
-		content.add(pullButton);
+		content.add(applyButton);
 		content.add(Box.createVerticalStrut(12));
-
-		// Secondary safety utilities
-		JPanel utilRow = new JPanel(new GridLayout(1, 2, 6, 0));
-		utilRow.setBackground(ColorScheme.DARK_GRAY_COLOR);
-		utilRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
-		utilRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-		restoreButton.addActionListener(e -> plugin.restoreLastBackup());
-		copyTsvButton.addActionListener(e -> plugin.copyBankTsvToClipboard());
-		utilRow.add(restoreButton);
-		utilRow.add(copyTsvButton);
-		content.add(utilRow);
-		content.add(Box.createVerticalStrut(10));
 
 		// Status readout
 		statusArea.setEditable(false);
@@ -126,8 +91,49 @@ public class BankMaxxingBridgePanel extends PluginPanel
 			new EmptyBorder(6, 6, 6, 6)
 		));
 		statusArea.setAlignmentX(Component.LEFT_ALIGNMENT);
-		statusArea.setText("Sync sends only the IDs, names & quantities of your bank, worn and carried items. Never your RSN.");
+		statusArea.setText("Sync sends your bank, worn and carried items, your bank tag tabs, and a random ID that tells your accounts apart. Never your character name.");
 		content.add(statusArea);
+		content.add(Box.createVerticalStrut(10));
+
+		JPanel tools = new JPanel(new GridLayout(2, 2, 6, 6));
+		tools.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		tools.setMaximumSize(new Dimension(Integer.MAX_VALUE, 62));
+		tools.setAlignmentX(Component.LEFT_ALIGNMENT);
+		undoButton.setToolTipText("Put your bank tags back to how they were before the last apply");
+		backupsButton.setToolTipText("Go back to one of your last 10 backups");
+		openButton.setToolTipText("Open 07bank without syncing");
+		copyButton.setToolTipText("Copy your item list as text");
+		undoButton.addActionListener(e -> plugin.undoLastApply());
+		backupsButton.addActionListener(e -> plugin.chooseBackup());
+		openButton.addActionListener(e -> LinkBrowser.browse(BridgeClient.isPairCode(config.pairCode())
+			? BridgeClient.connectUrl(config.studioUrl(), config.pairCode())
+			: BridgeClient.sanitizeBaseUrl(config.studioUrl())));
+		copyButton.addActionListener(e -> plugin.copyBankTsvToClipboard());
+		for (JButton button : new JButton[]{undoButton, backupsButton, openButton, copyButton})
+		{
+			button.setMargin(new Insets(2, 2, 2, 2));
+			button.setFont(button.getFont().deriveFont(11f));
+			button.setFocusPainted(false);
+			tools.add(button);
+		}
+		content.add(tools);
+		content.add(Box.createVerticalStrut(10));
+
+		JLabel codeLabel = new JLabel("Code for another device:");
+		codeLabel.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
+		codeLabel.setFont(codeLabel.getFont().deriveFont(11f));
+		codeField.setEditable(false);
+		codeField.setHorizontalAlignment(JTextField.CENTER);
+		codeField.setFont(new Font(Font.MONOSPACED, Font.BOLD, 13));
+		codeRow.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		codeRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 46));
+		codeRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+		codeRow.setToolTipText("Enter it on 07bank on another computer or phone. Anyone with it can see this bank.");
+		codeRow.add(codeLabel, BorderLayout.NORTH);
+		codeRow.add(codeField, BorderLayout.CENTER);
+		content.add(codeRow);
+		setCode(config.pairCode());
+		setBankCount(0);
 
 		add(content, BorderLayout.NORTH);
 	}
@@ -141,28 +147,23 @@ public class BankMaxxingBridgePanel extends PluginPanel
 		btn.setAlignmentX(Component.LEFT_ALIGNMENT);
 	}
 
-	public String getEnteredPairCode()
+	public void setCode(String raw)
 	{
-		String entered = BridgeClient.normalizePairCode(pairCodeField.getText());
-		if (!entered.isEmpty())
+		boolean usable = BridgeClient.isPairCode(raw);
+		SwingUtilities.invokeLater(() ->
 		{
-			plugin.savePairCode(entered);
-			return entered;
-		}
-		return BridgeClient.normalizePairCode(config.pairCode());
+			codeField.setText(usable ? BridgeClient.formatPairCode(raw) : "");
+			codeRow.setVisible(usable);
+		});
 	}
 
-	public void setPairCodeText(String code)
-	{
-		SwingUtilities.invokeLater(() -> pairCodeField.setText(code != null ? code : ""));
-	}
-
+	/** @param count 0 when the bank has not been read */
 	public void setBankCount(int count)
 	{
 		SwingUtilities.invokeLater(() ->
 		{
-			bankStatusLabel.setText("Bank cached: " + count + " unique items");
-			bankStatusLabel.setForeground(new Color(82, 214, 138));
+			bankStatusLabel.setText(count > 0 ? "Bank read: " + count + " items" : "Open your bank once to read it");
+			bankStatusLabel.setForeground(count > 0 ? new Color(82, 214, 138) : ColorScheme.LIGHT_GRAY_COLOR);
 		});
 	}
 
@@ -170,9 +171,10 @@ public class BankMaxxingBridgePanel extends PluginPanel
 	{
 		SwingUtilities.invokeLater(() ->
 		{
-			syncButton.setEnabled(!busy);
-			pullButton.setEnabled(!busy);
-			restoreButton.setEnabled(!busy);
+			for (JButton button : new JButton[]{syncButton, applyButton, undoButton, backupsButton})
+			{
+				button.setEnabled(!busy);
+			}
 		});
 	}
 
