@@ -25,7 +25,7 @@ public class BackupManager
 	private static final String BANK_TAGS_GROUP = "banktags";
 	private static final String BANK_TAG_LAYOUTS_GROUP = "banktaglayouts";
 	private static final DateTimeFormatter TS_FMT =
-		DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneId.systemDefault());
+		DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS").withZone(ZoneId.systemDefault());
 	private static final Type MAP_TYPE = new TypeToken<Map<String, String>>() {}.getType();
 
 	private final ConfigManager configManager;
@@ -51,6 +51,8 @@ public class BackupManager
 
 		collectGroup(BANK_TAGS_GROUP, "", snapshot);
 		collectGroup(BANK_TAG_LAYOUTS_GROUP, "layout_", snapshot);
+		collectKey(BANK_TAG_LAYOUTS_GROUP, "layoutEnabledByDefault", snapshot);
+		collectKey(BANK_TAG_LAYOUTS_GROUP, "showLayoutPlaceholders", snapshot);
 
 		String filename = "backup-" + TS_FMT.format(Instant.now()) + ".json";
 		Path out = backupDir.resolve(filename);
@@ -124,6 +126,15 @@ public class BackupManager
 			{
 				out.put(group + "." + key, value);
 			}
+		}
+	}
+
+	private void collectKey(String group, String key, Map<String, String> out)
+	{
+		String value = configManager.getConfiguration(group, key);
+		if (value != null)
+		{
+			out.put(group + "." + key, value);
 		}
 	}
 

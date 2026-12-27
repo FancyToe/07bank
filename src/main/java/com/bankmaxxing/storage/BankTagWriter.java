@@ -45,11 +45,61 @@ public class BankTagWriter
 			backupManager.clearCurrentTagData();
 		}
 
-		Set<String> tabOrder = new LinkedHashSet<>();
+		Set<String> updatedTabIds = new LinkedHashSet<>();
 		for (LayoutTab tab : tabs)
 		{
-			tabOrder.add(tab.getId());
+			updatedTabIds.add(tab.getId());
 		}
+
+		if (!replaceExisting && !updatedTabIds.isEmpty())
+		{
+			List<String> existingItemKeys = configManager.getConfigurationKeys(BANK_TAGS_GROUP + ".item_");
+			for (String fullKey : existingItemKeys)
+			{
+				int dot = fullKey.indexOf('.');
+				if (dot <= 0)
+				{
+					continue;
+				}
+				String key = fullKey.substring(dot + 1);
+				String existing = configManager.getConfiguration(BANK_TAGS_GROUP, key);
+				if (existing == null || existing.trim().isEmpty())
+				{
+					continue;
+				}
+				Set<String> kept = new LinkedHashSet<>();
+				boolean changed = false;
+				for (String t : existing.split(","))
+				{
+					String trimmed = t.trim();
+					if (trimmed.isEmpty())
+					{
+						continue;
+					}
+					if (updatedTabIds.contains(trimmed))
+					{
+						changed = true;
+					}
+					else
+					{
+						kept.add(trimmed);
+					}
+				}
+				if (changed)
+				{
+					if (kept.isEmpty())
+					{
+						configManager.unsetConfiguration(BANK_TAGS_GROUP, key);
+					}
+					else
+					{
+						configManager.setConfiguration(BANK_TAGS_GROUP, key, String.join(",", kept));
+					}
+				}
+			}
+		}
+
+		Set<String> tabOrder = new LinkedHashSet<>(updatedTabIds);
 		if (!replaceExisting)
 		{
 			tabOrder.addAll(getExistingTabNames());

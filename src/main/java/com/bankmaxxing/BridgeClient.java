@@ -8,10 +8,12 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import lombok.Value;
 import okhttp3.MediaType;
@@ -28,7 +30,6 @@ public class BridgeClient
 {
 	private static final MediaType JSON_TYPE = MediaType.parse("application/json; charset=utf-8");
 	private static final Pattern INVALID_TAG_CHARS = Pattern.compile("[^a-z0-9_\\- ]");
-	private static final Gson PARSER_GSON = new Gson();
 	private static final int MAX_SLOT_INDEX = 799;
 
 	private final OkHttpClient httpClient;
@@ -68,6 +69,14 @@ public class BridgeClient
 		while (trimmed.endsWith("/"))
 		{
 			trimmed = trimmed.substring(0, trimmed.length() - 1);
+		}
+		String lower = trimmed.toLowerCase(Locale.ROOT);
+		boolean allowedScheme = lower.startsWith("https://")
+			|| lower.startsWith("http://localhost")
+			|| lower.startsWith("http://127.0.0.1");
+		if (!allowedScheme)
+		{
+			return BankMaxxingBridgeConfig.DEFAULT_STUDIO_URL;
 		}
 		return trimmed;
 	}
@@ -111,7 +120,7 @@ public class BridgeClient
 				throw new IOException(extractError(body, "Sync failed (HTTP " + resp.code() + ")"));
 			}
 			JsonObject obj = gson.fromJson(body, JsonObject.class);
-			return obj != null && obj.has("syncedItems") ? obj.get("syncedItems").getAsInt() : bankItems.size();
+			return getOptionalInt(obj, "syncedItems", bankItems.size());
 		}
 	}
 
@@ -133,23 +142,22 @@ public class BridgeClient
 			{
 				throw new IOException(extractError(body, "Pull failed (HTTP " + resp.code() + ")"));
 			}
-			return parsePulledLayout(body);
+			return parsePulledLayout(this.gson, body);
 		}
 	}
 
-	static PulledLayout parsePulledLayout(String json)
+	static PulledLayout parsePulledLayout(Gson parser, String json)
 	{
-		JsonObject root = PARSER_GSON.fromJson(json, JsonObject.class);
+		JsonObject root = parser.fromJson(json, JsonObject.class);
 		if (root == null)
 		{
 			return new PulledLayout(false, "BankMaxxing Layout", new ArrayList<>());
 		}
-		boolean hasPending = root.has("hasPendingLayout") && root.get("hasPendingLayout").getAsBoolean();
-		String planTitle = root.has("planTitle") && !root.get("planTitle").isJsonNull()
-			? root.get("planTitle").getAsString()
-			: "BankMaxxing Layout";
+		boolean hasPending = getOptionalBoolean(root, "hasPendingLayout", false);
+		String planTitle = getOptionalString(root, "planTitle", "BankMaxxing Layout");
 
 		List<LayoutTab> tabs = new ArrayList<>();
+		Set<String> seenTabIds = new HashSet<>();
 		if (root.has("tabs") && root.get("tabs").isJsonArray())
 		{
 			for (JsonElement el : root.getAsJsonArray("tabs"))
@@ -159,12 +167,22 @@ public class BridgeClient
 					continue;
 				}
 				JsonObject tabObj = el.getAsJsonObject();
-				String rawId = tabObj.has("id") ? tabObj.get("id").getAsString() : "";
-				String title = tabObj.has("title") ? tabObj.get("title").getAsString() : rawId;
-				String tid = sanitizeTagId(rawId.isEmpty() ? title : rawId);
+				String rawId = getOptionalString(tabObj, "id", "");
+				String title = getOptionalString(tabObj, "title", rawId);
+				String tid = sanitizeTagId(rawId);
+				if (tid.isEmpty())
+				{
+					tid = sanitizeTagId(title);
+				}
 				if (tid.isEmpty())
 				{
 					continue;
+				}
+				String uniqueTid = tid;
+				int suffix = 2;
+				while (!seenTabIds.add(uniqueTid))
+				{
+					uniqueTid = tid + "_" + suffix++;
 				}
 
 				Map<Integer, Integer> slotToItem = new LinkedHashMap<>();
@@ -181,8 +199,8 @@ public class BridgeClient
 						{
 							continue;
 						}
-						int itemId = pair.get(0).getAsInt();
-						int slot = pair.get(1).getAsInt();
+						int itemId = getElementInt(pair.get(0), -1);
+						int slot = getElementInt(pair.get(1), -1);
 						if (itemId > 0 && slot >= 0 && slot <= MAX_SLOT_INDEX && !slotToItem.containsKey(slot))
 						{
 							slotToItem.put(slot, itemId);
@@ -191,15 +209,16 @@ public class BridgeClient
 				}
 				if (slotToItem.isEmpty())
 				{
+					seenTabIds.remove(uniqueTid);
 					continue;
 				}
 
-				int iconId = tabObj.has("icon") ? tabObj.get("icon").getAsInt() : 0;
+				int iconId = getOptionalInt(tabObj, "icon", 0);
 				if (iconId <= 0)
 				{
 					iconId = slotToItem.values().iterator().next();
 				}
-				tabs.add(new LayoutTab(tid, title, iconId, slotToItem));
+				tabs.add(new LayoutTab(uniqueTid, title.isEmpty() ? uniqueTid : title, iconId, slotToItem));
 			}
 		}
 
@@ -215,19 +234,74 @@ public class BridgeClient
 		return INVALID_TAG_CHARS.matcher(raw.trim().toLowerCase(Locale.ROOT)).replaceAll("").replaceAll("\\s+", "_");
 	}
 
-	private static String extractError(String body, String fallback)
+	private String extractError(String body, String fallback)
 	{
 		try
 		{
-			JsonObject obj = PARSER_GSON.fromJson(body, JsonObject.class);
-			if (obj != null && obj.has("error") && !obj.get("error").isJsonNull())
+			JsonObject obj = gson.fromJson(body, JsonObject.class);
+			String err = getOptionalString(obj, "error", "");
+			if (!err.isEmpty())
 			{
-				return obj.get("error").getAsString();
+				return err;
 			}
 		}
 		catch (Exception ignored)
 		{
 		}
 		return fallback;
+	}
+
+	private static String getOptionalString(JsonObject obj, String key, String fallback)
+	{
+		if (obj == null || !obj.has(key))
+		{
+			return fallback;
+		}
+		JsonElement el = obj.get(key);
+		if (el == null || !el.isJsonPrimitive())
+		{
+			return fallback;
+		}
+		String val = el.getAsString();
+		return val != null ? val : fallback;
+	}
+
+	private static boolean getOptionalBoolean(JsonObject obj, String key, boolean fallback)
+	{
+		if (obj == null || !obj.has(key))
+		{
+			return fallback;
+		}
+		JsonElement el = obj.get(key);
+		if (el == null || !el.isJsonPrimitive())
+		{
+			return fallback;
+		}
+		return el.getAsBoolean();
+	}
+
+	private static int getOptionalInt(JsonObject obj, String key, int fallback)
+	{
+		if (obj == null || !obj.has(key))
+		{
+			return fallback;
+		}
+		return getElementInt(obj.get(key), fallback);
+	}
+
+	private static int getElementInt(JsonElement el, int fallback)
+	{
+		if (el == null || !el.isJsonPrimitive())
+		{
+			return fallback;
+		}
+		try
+		{
+			return el.getAsInt();
+		}
+		catch (NumberFormatException | UnsupportedOperationException ex)
+		{
+			return fallback;
+		}
 	}
 }

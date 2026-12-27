@@ -8,7 +8,7 @@ import net.runelite.client.config.ConfigItem;
 public interface BankMaxxingBridgeConfig extends Config
 {
 	String GROUP = "bankmaxxingbridge";
-	String DEFAULT_STUDIO_URL = "https://bankmaxxing-api-900045045030.us-east1.run.app";
+	String DEFAULT_STUDIO_URL = "https://07bank.app";
 
 	@ConfigItem(
 		keyName = "pairCode",

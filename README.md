@@ -1,6 +1,6 @@
 # BankMaxxing Bridge (RuneLite Plugin)
 
-Optional open-source RuneLite bridge plugin for **[BankMaxxing Web Studio](https://bankmaxxing-api-900045045030.us-east1.run.app)**.
+Optional open-source RuneLite bridge plugin for **[BankMaxxing Web Studio](https://07bank.app)**.
 
 All layout design, visual 8-column editing, and AI assistance live in the BankMaxxing Web Studio. This plugin is intentionally minimal and auditable so you can sync your bank and apply finished **Bank Tags** & **Bank Tag Layouts** cleanly without copy-pasting strings.
 

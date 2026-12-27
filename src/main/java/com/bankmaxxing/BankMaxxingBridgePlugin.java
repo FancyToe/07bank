@@ -32,6 +32,7 @@ import net.runelite.api.events.ItemContainerChanged;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
@@ -125,6 +126,15 @@ public class BankMaxxingBridgePlugin extends Plugin
 			executor = null;
 		}
 		cachedBank = Collections.emptyList();
+	}
+
+	@Subscribe
+	public void onConfigChanged(ConfigChanged event)
+	{
+		if (BankMaxxingBridgeConfig.GROUP.equals(event.getGroup()) && "pairCode".equals(event.getKey()) && panel != null)
+		{
+			panel.setPairCodeText(config.pairCode());
+		}
 	}
 
 	@Subscribe
@@ -268,6 +278,7 @@ public class BankMaxxingBridgePlugin extends Plugin
 
 	private void confirmAndApply(BridgeClient.PulledLayout pulled)
 	{
+		boolean replaceExisting = config.replaceExistingTabs();
 		StringBuilder summary = new StringBuilder();
 		summary.append("Plan: ").append(pulled.getPlanTitle()).append('\n');
 		summary.append("Tabs to apply (").append(pulled.getTabs().size()).append("):\n");
@@ -286,7 +297,7 @@ public class BankMaxxingBridgePlugin extends Plugin
 			summary.append("  ... and ").append(shown - 12).append(" more tabs\n");
 		}
 		summary.append('\n');
-		summary.append(config.replaceExistingTabs()
+		summary.append(replaceExisting
 			? "Mode: Replace existing tabs (automatic backup saved first)."
 			: "Mode: Merge with existing tabs (automatic backup saved first).");
 
@@ -304,38 +315,58 @@ public class BankMaxxingBridgePlugin extends Plugin
 			return;
 		}
 
-		try
+		panel.setBusy(true);
+		panel.setStatus("Backing up and applying " + pulled.getTabs().size() + " tabs...", false);
+
+		executor.submit(() ->
 		{
-			Path backup = backupManager.createBackup();
-			bankTagWriter.applyTabs(pulled.getTabs(), config.replaceExistingTabs());
-			panel.setStatus("Applied " + pulled.getTabs().size() + " tabs! Backup saved: " + backup.getFileName() + ". Reopen your bank to view.", false);
-		}
-		catch (Exception ex)
-		{
-			log.warn("Failed to apply BankMaxxing layouts", ex);
-			panel.setStatus("Apply failed: " + ex.getMessage(), true);
-		}
+			try
+			{
+				Path backup = backupManager.createBackup();
+				bankTagWriter.applyTabs(pulled.getTabs(), replaceExisting);
+				panel.setStatus("Applied " + pulled.getTabs().size() + " tabs! Backup saved: " + backup.getFileName() + ". Reopen your bank to view.", false);
+			}
+			catch (Exception ex)
+			{
+				log.warn("Failed to apply BankMaxxing layouts", ex);
+				panel.setStatus("Apply failed: " + ex.getMessage(), true);
+			}
+			finally
+			{
+				panel.setBusy(false);
+			}
+		});
 	}
 
 	public void restoreLastBackup()
 	{
-		try
+		panel.setBusy(true);
+		panel.setStatus("Restoring latest BankMaxxing backup...", false);
+
+		executor.submit(() ->
 		{
-			Optional<Path> restored = backupManager.restoreLatestBackup();
-			if (restored.isPresent())
+			try
 			{
-				panel.setStatus("Restored backup: " + restored.get().getFileName() + ". Reopen your bank to view.", false);
+				Optional<Path> restored = backupManager.restoreLatestBackup();
+				if (restored.isPresent())
+				{
+					panel.setStatus("Restored backup: " + restored.get().getFileName() + ". Reopen your bank to view.", false);
+				}
+				else
+				{
+					panel.setStatus("No BankMaxxing backups found yet.", true);
+				}
 			}
-			else
+			catch (Exception ex)
 			{
-				panel.setStatus("No BankMaxxing backups found yet.", true);
+				log.warn("Restore failed", ex);
+				panel.setStatus("Restore failed: " + ex.getMessage(), true);
 			}
-		}
-		catch (Exception ex)
-		{
-			log.warn("Restore failed", ex);
-			panel.setStatus("Restore failed: " + ex.getMessage(), true);
-		}
+			finally
+			{
+				panel.setBusy(false);
+			}
+		});
 	}
 
 	public void copyBankTsvToClipboard()
