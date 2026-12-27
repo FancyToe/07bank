@@ -1,10 +1,27 @@
-# 07bank Bridge (RuneLite Plugin)
+<p align="center">
+  <img src="docs/readme-hero-banner.png" alt="07bank — Zero bankstanding. Pure tick efficiency." width="100%" />
+</p>
 
-Optional open-source RuneLite bridge plugin for **[07bank](https://07bank.app)**, formerly BankMaxxing.
+<h1 align="center">07bank Bridge (RuneLite Plugin)</h1>
 
-All layout design, visual 8-column editing, and AI assistance live on the 07bank website. This plugin is intentionally minimal and auditable so you can sync your bank and apply finished **Bank Tags** and their layouts cleanly without copy-pasting strings.
+<p align="center">
+  <a href="https://07bank.app"><img src="https://img.shields.io/badge/Web%20Studio-07bank.app-ff981f?style=for-the-badge" alt="07bank.app" /></a>
+  <img src="https://img.shields.io/badge/License-BSD--2--Clause-463d32?style=for-the-badge" alt="BSD-2-Clause License" />
+  <img src="https://img.shields.io/badge/RuneLite-Java%2011-2e7d32?style=for-the-badge" alt="RuneLite Java 11" />
+</p>
+
+<p align="center">
+  Optional open-source RuneLite bridge plugin for <strong><a href="https://07bank.app">07bank</a></strong>, formerly BankMaxxing.<br />
+  All layout design, visual 8-column editing, and AI assistance live on the 07bank website. This plugin is intentionally minimal and auditable so you can sync your bank and apply finished <strong>Bank Tags</strong> and their layouts cleanly without copy-pasting strings.
+</p>
+
+---
 
 ## What This Plugin Does
+
+<p align="center">
+  <img src="docs/07bank-workflow.gif" alt="07bank 3-step RuneLite workflow" width="90%" />
+</p>
 
 1. **Read-Only Item Scan:** Caches your bank's unique item IDs, names, and quantities locally when you open your bank in-game. Sync and copy add what you are wearing and carrying at that moment.
 2. **Explicit 1-Click Sync:** When you click **1. Sync Bank to 07bank**, sends that list and your bank tag tabs (names, icons and layouts, from RuneLite's built-in Bank Tags or the Bank Tag Layouts Hub plugin) to your 6-character Pair Code session.
