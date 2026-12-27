@@ -93,9 +93,9 @@ public class BridgeClient
 		{
 			throw new IOException("Enter your 6-character Pair Code from 07bank first.");
 		}
-		if (bankItems == null || bankItems.isEmpty())
+		if (bankItems.isEmpty() && (existingTabs == null || existingTabs.isEmpty()))
 		{
-			throw new IOException("No bank items cached yet. Open your bank in-game first.");
+			throw new IOException("Nothing to sync yet. Open your bank in-game first.");
 		}
 
 		JsonObject payload = buildSyncBankPayload(code, bankItems, existingTabs);

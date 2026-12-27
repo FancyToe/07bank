@@ -180,13 +180,8 @@ public class BankMaxxingBridgePlugin extends Plugin
 	{
 		clientThread.invokeLater(() ->
 		{
-			List<BankItem> items = ownedItems();
-			if (items.isEmpty())
-			{
-				panel.setStatus("Open your bank in-game first so the bridge can read your items.", true);
-				return;
-			}
-			runSyncAsync(pairCode, items);
+			// Tag tabs are RuneLite settings, so they sync even before the bank has been opened
+			runSyncAsync(pairCode, ownedItems());
 		});
 	}
 
@@ -211,13 +206,8 @@ public class BankMaxxingBridgePlugin extends Plugin
 
 	private void runSyncAsync(String pairCode, List<BankItem> items)
 	{
-		if (items.isEmpty())
-		{
-			panel.setStatus("No bank items found. Open your bank in-game first.", true);
-			return;
-		}
 		panel.setBusy(true);
-		panel.setStatus("Syncing " + items.size() + " items to 07bank...", false);
+		panel.setStatus("Syncing to 07bank...", false);
 
 		executor.submit(() ->
 		{
@@ -234,6 +224,11 @@ public class BankMaxxingBridgePlugin extends Plugin
 				{
 					log.warn("Could not read existing bank tags for sync", ex);
 				}
+				if (items.isEmpty() && (existingTabs == null || existingTabs.isEmpty()))
+				{
+					panel.setStatus("NOT SYNCED. Open your bank in-game, then click Sync again. No tag tabs were found in this RuneLite profile either.", true);
+					return;
+				}
 				int synced = bridgeClient.syncBank(config.studioUrl(), pairCode, items, existingTabs);
 				String tabNote;
 				if (existingTabs == null)
@@ -249,12 +244,14 @@ public class BankMaxxingBridgePlugin extends Plugin
 					bankTagWriter.markSynced(existingTabs);
 					tabNote = " " + existingTabs.size() + " tag tab(s) sent.";
 				}
-				panel.setStatus("Synced " + synced + " items!" + tabNote + " Switch to 07bank to edit with Banker AI.", existingTabs == null);
+				panel.setStatus(items.isEmpty()
+					? tabNote.trim() + " To send your items too, open your bank and sync again."
+					: "Synced " + synced + " items!" + tabNote + " Switch to 07bank to edit.", existingTabs == null);
 			}
 			catch (Exception ex)
 			{
 				log.warn("07bank sync failed", ex);
-				panel.setStatus("Sync failed: " + ex.getMessage(), true);
+				panel.setStatus("NOT SYNCED. " + ex.getMessage(), true);
 			}
 			finally
 			{
@@ -414,7 +411,7 @@ public class BankMaxxingBridgePlugin extends Plugin
 	{
 		if (isBankOpen())
 		{
-			panel.setStatus("Close your bank, then click Restore Backup again. Nothing was changed.", true);
+			panel.setStatus("Close your bank, then click Restore again. Nothing was changed.", true);
 			return;
 		}
 		try
