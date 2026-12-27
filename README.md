@@ -25,7 +25,7 @@
 
 1. **Sync and open 07bank:** sends your items (bank, worn and carried) and your bank tag tabs, then opens 07bank already connected. Tabs come from RuneLite's built-in Bank Tags or the Bank Tag Layouts Hub plugin, in their in-game order. You must be logged in, and the plugin knows your bank once you have opened it.
 2. **Edit on the website:** your in-game tabs are under **In RuneLite**. Anything new starts in **Drafts** and never reaches the game unless you add it. **Send** hands over only what you changed.
-3. **Apply changes from 07bank:** with your bank closed, lists the tabs that will be updated, added and removed, and asks once. It saves a backup in `~/.runelite/07bank-backups/`, writes the changes through RuneLite's `ConfigManager`, and syncs again so the website shows what is in game.
+3. **Apply changes from 07bank:** with your bank closed, lists the tabs that will be updated, added and removed, and asks once. It saves a backup in `~/.runelite/plugin-data/07bank-bridge/`, writes the changes through RuneLite's `ConfigManager`, and syncs again so the website shows what is in game.
 4. **Undo last apply** and **Backups...:** go back to how your tabs were before the last apply, or to one of the last 10 backups. **Copy bank** copies your item list as text without touching the network.
 
 To use 07bank on another computer or phone, enter the code at the bottom of the plugin panel there. Treat it like a link to your bank: anyone who has it can see your items and tabs.

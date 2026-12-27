@@ -8,17 +8,13 @@ import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
 import com.google.gson.reflect.TypeToken;
 import java.io.IOException;
-import java.lang.reflect.Type;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,9 +23,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 import lombok.Value;
-import net.runelite.client.RuneLite;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.config.ConfigProfile;
+import net.runelite.client.util.Filepath;
 import net.runelite.client.util.Text;
 
 public class BackupManager
@@ -42,29 +38,14 @@ public class BackupManager
 	private static final DateTimeFormatter LABEL_FMT = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm:ss", Locale.ENGLISH);
 	/** Which RuneLite profile a backup is from. No dot, so it is never restored as a setting. */
 	private static final String PROFILE_KEY = "profile";
-	private static final Type MAP_TYPE = new TypeToken<Map<String, String>>() {}.getType();
+	private static final TypeToken<Map<String, String>> MAP_TYPE = new TypeToken<Map<String, String>>() {};
 
 	private final ConfigManager configManager;
 	private final Gson gson;
-	private final Path backupDir;
-	private final List<Path> backupDirs = new ArrayList<>();
+	private final Filepath backupDir;
 
-	public BackupManager(ConfigManager configManager, Gson gson)
+	public BackupManager(ConfigManager configManager, Gson gson, Filepath backupDir)
 	{
-		// Backups made under the old name stay where they are and are still found
-		this(configManager, gson,
-			Paths.get(RuneLite.RUNELITE_DIR.getPath(), "07bank-backups"),
-			Paths.get(RuneLite.RUNELITE_DIR.getPath(), "bankmaxxing-backups"));
-	}
-
-	/**
-	 * @param backupDir where new backups are written
-	 * @param olderDirs folders that are only searched for existing backups
-	 */
-	public BackupManager(ConfigManager configManager, Gson gson, Path backupDir, Path... olderDirs)
-	{
-		backupDirs.add(backupDir);
-		backupDirs.addAll(Arrays.asList(olderDirs));
 		this.configManager = configManager;
 		this.gson = gson;
 		this.backupDir = backupDir;
@@ -73,12 +54,12 @@ public class BackupManager
 	@Value
 	public static class Backup
 	{
-		Path file;
+		Filepath file;
 		/** When it was made, as shown to the player. */
 		String label;
 	}
 
-	public Path createBackup() throws IOException
+	public Filepath createBackup() throws IOException
 	{
 		return writeSnapshot(BACKUP_PREFIX);
 	}
@@ -97,22 +78,18 @@ public class BackupManager
 
 	private List<Backup> find(int limit, String... prefixes) throws IOException
 	{
-		List<Path> files = new ArrayList<>();
-		for (Path dir : backupDirs)
+		List<Filepath> files = new ArrayList<>();
+		if (backupDir.exists())
 		{
-			if (!Files.exists(dir))
+			try (Stream<Filepath> stream = backupDir.walk(1))
 			{
-				continue;
-			}
-			try (Stream<Path> stream = Files.list(dir))
-			{
-				stream.filter(p -> madeAt(p, prefixes) != null).forEach(files::add);
+				stream.filter(p -> p.isFile() && madeAt(p, prefixes) != null).forEach(files::add);
 			}
 		}
-		files.sort(Comparator.comparing((Path p) -> madeAt(p, prefixes)).reversed());
+		files.sort(Comparator.comparing((Filepath p) -> madeAt(p, prefixes)).reversed());
 
 		List<Backup> result = new ArrayList<>();
-		for (Path file : files)
+		for (Filepath file : files)
 		{
 			if (result.size() == limit)
 			{
@@ -129,9 +106,9 @@ public class BackupManager
 	}
 
 	/** The time in a backup's file name, or null if it is not a backup. */
-	private static String madeAt(Path file, String... prefixes)
+	private static String madeAt(Filepath file, String... prefixes)
 	{
-		String name = file.getFileName().toString();
+		String name = file.getFileName();
 		for (String prefix : prefixes)
 		{
 			if (name.startsWith(prefix) && name.endsWith(".json"))
@@ -142,7 +119,7 @@ public class BackupManager
 		return null;
 	}
 
-	private static String label(Path file, Map<String, String> snapshot, String... prefixes)
+	private static String label(Filepath file, Map<String, String> snapshot, String... prefixes)
 	{
 		String when = madeAt(file, prefixes);
 		try
@@ -154,15 +131,15 @@ public class BackupManager
 			// A renamed file shows its name
 		}
 		int tabs = Text.fromCSV(snapshot.getOrDefault(BANK_TAGS_GROUP + "." + BankTagWriter.TAG_TABS_KEY, "")).size();
-		boolean beforeRestore = file.getFileName().toString().startsWith(BEFORE_RESTORE_PREFIX);
+		boolean beforeRestore = file.getFileName().startsWith(BEFORE_RESTORE_PREFIX);
 		return when + " (" + tabs + (tabs == 1 ? " tab" : " tabs") + (beforeRestore ? ", before a restore)" : ")");
 	}
 
-	private Map<String, String> read(Path file) throws IOException
+	private Map<String, String> read(Filepath file) throws IOException
 	{
-		try
+		try (InputStream in = file.openInputStream())
 		{
-			return gson.fromJson(new String(Files.readAllBytes(file), StandardCharsets.UTF_8), MAP_TYPE);
+			return gson.fromJson(new String(in.readAllBytes(), StandardCharsets.UTF_8), MAP_TYPE.getType());
 		}
 		catch (JsonParseException ex)
 		{
@@ -199,9 +176,9 @@ public class BackupManager
 		}
 	}
 
-	private Path writeSnapshot(String filePrefix) throws IOException
+	private Filepath writeSnapshot(String filePrefix) throws IOException
 	{
-		Files.createDirectories(backupDir);
+		backupDir.createDirectories();
 		Map<String, String> snapshot = new LinkedHashMap<>();
 		snapshot.put(PROFILE_KEY, currentProfile());
 
@@ -211,8 +188,8 @@ public class BackupManager
 		collectKey(BANK_TAG_LAYOUTS_GROUP, "showLayoutPlaceholders", snapshot);
 		collectGroup(BRIDGE_GROUP, BankTagWriter.ADDED_PREFIX, snapshot);
 
-		Path out = backupDir.resolve(filePrefix + TS_FMT.format(Instant.now()) + ".json");
-		Files.write(out, gson.toJson(snapshot).getBytes(StandardCharsets.UTF_8));
+		Filepath out = backupDir.joinSegment(filePrefix + TS_FMT.format(Instant.now()) + ".json");
+		out.write(gson.toJson(snapshot).getBytes(StandardCharsets.UTF_8));
 		return out;
 	}
 

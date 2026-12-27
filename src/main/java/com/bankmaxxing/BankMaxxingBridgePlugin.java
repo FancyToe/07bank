@@ -52,7 +52,9 @@ import okhttp3.OkHttpClient;
 @PluginDescriptor(
 	name = "07bank Bridge",
 	description = "Optional bridge for 07bank: syncs your bank, worn and carried items on demand and applies bank tag tabs and layouts with automatic backup.",
-	tags = {"bank", "tags", "layouts", "sync", "bridge"}
+	tags = {"bank", "tags", "layouts", "sync", "bridge"},
+	internalName = "07bank-bridge",
+	legacyDataDirectory = "07bank-backups"
 )
 public class BankMaxxingBridgePlugin extends Plugin
 {
@@ -118,10 +120,10 @@ public class BankMaxxingBridgePlugin extends Plugin
 	}
 
 	@Override
-	protected void startUp()
+	protected void startUp() throws IOException
 	{
 		bridgeClient = new BridgeClient(okHttpClient, gson);
-		backupManager = new BackupManager(configManager, gson);
+		backupManager = new BackupManager(configManager, gson, getPluginDirectory());
 		bankTagWriter = new BankTagWriter(configManager);
 		executor = Executors.newSingleThreadExecutor(r ->
 		{
