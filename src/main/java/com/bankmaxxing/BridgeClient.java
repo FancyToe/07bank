@@ -2,10 +2,12 @@ package com.bankmaxxing;
 
 import com.bankmaxxing.model.BankItem;
 import com.bankmaxxing.model.LayoutTab;
+import com.bankmaxxing.model.TabChanges;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -24,7 +26,8 @@ import okhttp3.Response;
 
 /**
  * Minimal HTTP bridge client talking exclusively to the 07bank pair-code endpoints.
- * Sends ONLY item IDs, item names, quantities and bank tag tabs on explicit user action (never RSN or account info).
+ * Sends ONLY item IDs, item names, quantities, bank tag tabs and a random ID that tells the player's
+ * accounts apart, on explicit user action (never the RSN or RuneLite's account hash).
  */
 public class BridgeClient
 {
@@ -42,11 +45,37 @@ public class BridgeClient
 	}
 
 	@Value
-	public static class PulledLayout
+	public static class SyncResult
 	{
-		boolean hasPendingLayout;
-		String planTitle;
-		List<LayoutTab> tabs;
+		int items;
+		/** Whether 07bank is already open in a browser with this code. */
+		boolean pageOpen;
+	}
+
+	/** What an apply did, reported with the sync that follows it. */
+	@Value
+	public static class Applied
+	{
+		String stagedAt;
+		List<String> tabNames;
+	}
+
+	@Value
+	public static class PullResult
+	{
+		/** Null when nothing is waiting for this account. */
+		TabChanges changes;
+		/** Whether changes are waiting for another of the player's accounts. */
+		boolean otherAccount;
+	}
+
+	/** The pair code is unknown to 07bank or has expired, so a new one is needed. */
+	public static class UnknownCodeException extends IOException
+	{
+		UnknownCodeException(String message)
+		{
+			super(message);
+		}
 	}
 
 	public static String normalizePairCode(String raw)
@@ -81,47 +110,84 @@ public class BridgeClient
 		return trimmed;
 	}
 
-	public int syncBank(String studioUrl, String rawPairCode, List<BankItem> bankItems) throws IOException
+	/** Address that opens 07bank connected to this client. The part after # is not sent to the server. */
+	public static String connectUrl(String studioUrl, String code)
 	{
-		return syncBank(studioUrl, rawPairCode, bankItems, null);
+		return sanitizeBaseUrl(studioUrl) + "/#connect=" + normalizePairCode(code);
 	}
 
-	public int syncBank(String studioUrl, String rawPairCode, List<BankItem> bankItems, List<LayoutTab> existingTabs) throws IOException
+	public String createCode(String studioUrl) throws IOException
 	{
-		String code = normalizePairCode(rawPairCode);
+		JsonObject reply = send(new Request.Builder()
+			.url(sanitizeBaseUrl(studioUrl) + "/api/bridge/create")
+			.post(RequestBody.create(JSON_TYPE, "{}"))
+			.build(), "Could not connect");
+		String code = normalizePairCode(getOptionalString(reply, "code", ""));
 		if (code.length() != 6)
 		{
-			throw new IOException("Enter your 6-character Pair Code from 07bank first.");
+			throw new IOException("07bank did not return a connection code. Try again.");
 		}
-		if (bankItems.isEmpty() && (existingTabs == null || existingTabs.isEmpty()))
-		{
-			throw new IOException("Nothing to sync yet. Open your bank in-game first.");
-		}
+		return code;
+	}
 
-		JsonObject payload = buildSyncBankPayload(code, bankItems, existingTabs);
+	/**
+	 * @param tabs null when they could not be read, so 07bank keeps those of the last sync
+	 * @param applied null unless this sync follows an apply
+	 */
+	public SyncResult syncBank(String studioUrl, String code, String accountId, List<BankItem> bankItems,
+		List<LayoutTab> tabs, Applied applied) throws IOException
+	{
+		JsonObject reply = send(new Request.Builder()
+			.url(sanitizeBaseUrl(studioUrl) + "/api/bridge/sync-bank")
+			.post(RequestBody.create(JSON_TYPE, gson.toJson(buildSyncBankPayload(code, accountId, bankItems, tabs, applied))))
+			.build(), "Sync failed");
+		return new SyncResult(getOptionalInt(reply, "syncedItems", bankItems.size()), getOptionalBoolean(reply, "pageOpen", false));
+	}
 
-		String url = sanitizeBaseUrl(studioUrl) + "/api/bridge/sync-bank";
-		Request req = new Request.Builder()
-			.url(url)
-			.post(RequestBody.create(JSON_TYPE, gson.toJson(payload)))
-			.build();
-
-		try (Response resp = httpClient.newCall(req).execute())
+	private JsonObject send(Request request, String failure) throws IOException
+	{
+		try (Response resp = httpClient.newCall(request).execute())
 		{
 			String body = resp.body() != null ? resp.body().string() : "";
 			if (!resp.isSuccessful())
 			{
-				throw new IOException(extractError(body, "Sync failed (HTTP " + resp.code() + ")"));
+				String message = extractError(body, failure + " (HTTP " + resp.code() + ")");
+				throw resp.code() == 404 || resp.code() == 410 ? new UnknownCodeException(message) : new IOException(message);
 			}
-			JsonObject obj = gson.fromJson(body, JsonObject.class);
-			return getOptionalInt(obj, "syncedItems", bankItems.size());
+			JsonObject reply = parseReply(body);
+			if (reply == null)
+			{
+				throw new IOException(failure + ": 07bank sent an answer the plugin can't read.");
+			}
+			return reply;
 		}
 	}
 
-	static JsonObject buildSyncBankPayload(String code, List<BankItem> bankItems, List<LayoutTab> existingTabs)
+	private JsonObject parseReply(String body)
+	{
+		try
+		{
+			return gson.fromJson(body, JsonObject.class);
+		}
+		catch (JsonParseException ex)
+		{
+			return null;
+		}
+	}
+
+	static JsonObject buildSyncBankPayload(String code, String accountId, List<BankItem> bankItems,
+		List<LayoutTab> existingTabs, Applied applied)
 	{
 		JsonObject payload = new JsonObject();
 		payload.addProperty("code", code);
+		payload.addProperty("accountId", accountId);
+		if (applied != null)
+		{
+			payload.addProperty("appliedStage", applied.getStagedAt());
+			JsonArray names = new JsonArray();
+			applied.getTabNames().forEach(names::add);
+			payload.add("applied", names);
+		}
 		JsonArray itemsArr = new JsonArray();
 		for (BankItem item : bankItems)
 		{
@@ -150,6 +216,7 @@ public class BridgeClient
 				t.addProperty("id", tab.getId());
 				t.addProperty("title", tab.getTitle() != null && !tab.getTitle().trim().isEmpty() ? tab.getTitle() : tab.getId());
 				t.addProperty("icon", tab.getIconId());
+				t.addProperty("rev", tab.getRev());
 
 				JsonArray slotsArr = new JsonArray();
 				tab.getSlotToItemId().entrySet().stream()
@@ -180,105 +247,91 @@ public class BridgeClient
 		return payload;
 	}
 
-	public PulledLayout pullLayout(String studioUrl, String rawPairCode) throws IOException
+	/** The changes waiting on 07bank for this account. */
+	public PullResult pullChanges(String studioUrl, String code, String accountId) throws IOException
 	{
-		String code = normalizePairCode(rawPairCode);
-		if (code.length() != 6)
-		{
-			throw new IOException("Enter your 6-character Pair Code from 07bank first.");
-		}
-
-		String url = sanitizeBaseUrl(studioUrl) + "/api/bridge/pull-layout?code=" + code;
-		Request req = new Request.Builder().url(url).get().build();
-
-		try (Response resp = httpClient.newCall(req).execute())
-		{
-			String body = resp.body() != null ? resp.body().string() : "";
-			if (!resp.isSuccessful())
-			{
-				throw new IOException(extractError(body, "Pull failed (HTTP " + resp.code() + ")"));
-			}
-			return parsePulledLayout(this.gson, body);
-		}
+		return parsePull(send(new Request.Builder()
+			.url(sanitizeBaseUrl(studioUrl) + "/api/bridge/pull-layout?code=" + code + "&account=" + accountId)
+			.get()
+			.build(), "Could not fetch the changes"));
 	}
 
-	static PulledLayout parsePulledLayout(Gson parser, String json)
+	static PullResult parsePull(JsonObject root)
 	{
-		JsonObject root = parser.fromJson(json, JsonObject.class);
-		if (root == null)
+		if (!getOptionalBoolean(root, "pending", false))
 		{
-			return new PulledLayout(false, "07bank Layout", new ArrayList<>());
+			return new PullResult(null, getOptionalBoolean(root, "otherAccount", false));
 		}
-		boolean hasPending = getOptionalBoolean(root, "hasPendingLayout", false);
-		String planTitle = getOptionalString(root, "planTitle", "07bank Layout");
 
-		List<LayoutTab> tabs = new ArrayList<>();
-		Set<String> seenTabIds = new HashSet<>();
-		if (root.has("tabs") && root.get("tabs").isJsonArray())
+		List<String> order = new ArrayList<>();
+		for (JsonElement el : getArray(root, "order"))
 		{
-			for (JsonElement el : root.getAsJsonArray("tabs"))
+			if (el.isJsonPrimitive())
 			{
-				if (!el.isJsonObject())
-				{
-					continue;
-				}
-				JsonObject tabObj = el.getAsJsonObject();
-				String rawId = getOptionalString(tabObj, "id", "");
-				String title = getOptionalString(tabObj, "title", rawId);
-				String tid = sanitizeTagId(rawId);
-				if (tid.isEmpty())
-				{
-					tid = sanitizeTagId(title);
-				}
-				if (tid.isEmpty())
-				{
-					continue;
-				}
-				String uniqueTid = tid;
-				int suffix = 2;
-				while (!seenTabIds.add(uniqueTid))
-				{
-					uniqueTid = tid + "_" + suffix++;
-				}
-
-				Map<Integer, Integer> slotToItem = new LinkedHashMap<>();
-				if (tabObj.has("slots") && tabObj.get("slots").isJsonArray())
-				{
-					for (JsonElement pairEl : tabObj.getAsJsonArray("slots"))
-					{
-						if (!pairEl.isJsonArray())
-						{
-							continue;
-						}
-						JsonArray pair = pairEl.getAsJsonArray();
-						if (pair.size() < 2)
-						{
-							continue;
-						}
-						int itemId = getElementInt(pair.get(0), -1);
-						int slot = getElementInt(pair.get(1), -1);
-						if (itemId > 0 && slot >= 0 && slot <= MAX_SLOT_INDEX && !slotToItem.containsKey(slot))
-						{
-							slotToItem.put(slot, itemId);
-						}
-					}
-				}
-				if (slotToItem.isEmpty())
-				{
-					seenTabIds.remove(uniqueTid);
-					continue;
-				}
-
-				int iconId = getOptionalInt(tabObj, "icon", 0);
-				if (iconId <= 0)
-				{
-					iconId = slotToItem.values().iterator().next();
-				}
-				tabs.add(new LayoutTab(uniqueTid, title.isEmpty() ? uniqueTid : title, iconId, slotToItem));
+				order.add(el.getAsString());
 			}
 		}
 
-		return new PulledLayout(hasPending && !tabs.isEmpty(), planTitle, tabs);
+		List<LayoutTab> upsert = new ArrayList<>();
+		Set<String> seen = new HashSet<>();
+		for (JsonElement el : getArray(root, "upsert"))
+		{
+			LayoutTab tab = el.isJsonObject() ? parseTab(el.getAsJsonObject()) : null;
+			if (tab != null && seen.add(tab.getId()))
+			{
+				upsert.add(tab);
+			}
+		}
+
+		Map<String, String> remove = new LinkedHashMap<>();
+		for (JsonElement el : getArray(root, "remove"))
+		{
+			if (el.isJsonObject())
+			{
+				String name = getOptionalString(el.getAsJsonObject(), "name", "");
+				if (!name.isEmpty())
+				{
+					remove.put(name, getOptionalString(el.getAsJsonObject(), "base", null));
+				}
+			}
+		}
+		return new PullResult(new TabChanges(getOptionalString(root, "stagedAt", ""), order,
+			getOptionalBoolean(root, "reordered", false), upsert, remove), false);
+	}
+
+	/** @return null when the tab has no usable name or slots */
+	private static LayoutTab parseTab(JsonObject tabObj)
+	{
+		String base = getOptionalString(tabObj, "base", null);
+		String rawName = getOptionalString(tabObj, "name", "");
+		// The name of an existing tab is only used to find it. A new one is written, so it is cleaned.
+		String name = base == null ? sanitizeTagId(rawName) : rawName;
+		Map<Integer, Integer> slotToItem = new LinkedHashMap<>();
+		for (JsonElement pairEl : getArray(tabObj, "slots"))
+		{
+			if (!pairEl.isJsonArray() || pairEl.getAsJsonArray().size() < 2)
+			{
+				continue;
+			}
+			int itemId = getElementInt(pairEl.getAsJsonArray().get(0), -1);
+			int slot = getElementInt(pairEl.getAsJsonArray().get(1), -1);
+			if (itemId > 0 && slot >= 0 && slot <= MAX_SLOT_INDEX)
+			{
+				slotToItem.putIfAbsent(slot, itemId);
+			}
+		}
+		if (name.isEmpty() || slotToItem.isEmpty())
+		{
+			return null;
+		}
+		int iconId = getOptionalInt(tabObj, "icon", 0);
+		return new LayoutTab(name, getOptionalString(tabObj, "title", name),
+			iconId > 0 ? iconId : slotToItem.values().iterator().next(), slotToItem, base);
+	}
+
+	private static JsonArray getArray(JsonObject obj, String key)
+	{
+		return obj.has(key) && obj.get(key).isJsonArray() ? obj.getAsJsonArray(key) : new JsonArray();
 	}
 
 	public static String sanitizeTagId(String raw)

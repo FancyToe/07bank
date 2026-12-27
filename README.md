@@ -23,22 +23,25 @@
   <img src="docs/07bank-workflow.gif" alt="07bank 3-step RuneLite workflow" width="90%" />
 </p>
 
-1. **Read-Only Item Scan:** Caches your bank's unique item IDs, names, and quantities locally when you open your bank in-game. Sync and copy add what you are wearing and carrying at that moment.
-2. **Explicit 1-Click Sync:** When you click **1. Sync Bank to 07bank**, sends that list and your bank tag tabs (names, icons and layouts, from RuneLite's built-in Bank Tags or the Bank Tag Layouts Hub plugin) to your 6-character Pair Code session.
-3. **Pull & Apply with Auto-Backup:** When you click **3. Pull & Apply Layouts** with your bank closed, previews every tab, saves a local JSON backup in `~/.runelite/07bank-backups/`, and writes your tabs via RuneLite's `ConfigManager`.
-4. **Restore & Offline TSV:** Restore your previous tag setup anytime (backups made under the old name are still found), or copy the same item list as TSV to your clipboard without touching the network.
+1. **Sync and open 07bank:** sends your items (bank, worn and carried) and your bank tag tabs, then opens 07bank already connected. Tabs come from RuneLite's built-in Bank Tags or the Bank Tag Layouts Hub plugin, in their in-game order. You must be logged in, and the plugin knows your bank once you have opened it.
+2. **Edit on the website:** your in-game tabs are under **In RuneLite**. Anything new starts in **Drafts** and never reaches the game unless you add it. **Send** hands over only what you changed.
+3. **Apply changes from 07bank:** with your bank closed, lists the tabs that will be updated, added and removed, and asks once. It saves a backup in `~/.runelite/07bank-backups/`, writes the changes through RuneLite's `ConfigManager`, and syncs again so the website shows what is in game.
+4. **Undo last apply** and **Backups...:** go back to how your tabs were before the last apply, or to one of the last 10 backups. **Copy bank** copies your item list as text without touching the network.
 
-## Layouts and Your Own Tabs
+To use 07bank on another computer or phone, enter the code at the bottom of the plugin panel there. Treat it like a link to your bank: anyone who has it can see your items and tabs.
 
+## Your Own Tabs Are Safe
+
+* Only the tabs you changed on 07bank are written. All others stay exactly as they are.
+* A tab that changed in game since your last sync is skipped. Sync again, and 07bank shows both versions to choose from.
+* A new tab never overwrites one you made in game under the same name.
+* Tags you added in game since the last sync stay, and their items are placed below the design.
 * Layouts are written for RuneLite's built-in **Bank Tags** plugin, so no Hub plugin is needed. The **Bank Tag Layouts** Hub plugin shows the same layouts.
-* A tag tab you have synced to 07bank is updated in place when you pull it back. A tab that was never synced is not overwritten: a pulled tab with the same name is added as `name_2`.
-* Pulling a tab again removes the tags of items that were taken out of it on 07bank. Tags you added since the last sync or pull stay, and their items are placed below the design.
-* **Replace Existing Tabs on Apply** (off by default) deletes your tag tabs first.
 
 ## Privacy & RuneLite Compliance
 
-* **Zero background telemetry:** Network calls run *only* when you explicitly click **Sync** or **Pull**.
-* **Minimal payload:** Only `itemId`, `name`, `quantity` and your bank tag tabs are sent — never your RSN, account hash, world, or chat logs.
+* **Zero background telemetry:** Network calls run *only* when you click **Sync** or **Apply**.
+* **Minimal payload:** `itemId`, `name`, `quantity`, your bank tag tabs, and a random ID the plugin makes for each of your accounts so their banks stay apart. Never your RSN, RuneLite's account hash, world, or chat logs.
 * **100% Free & Open Source:** No paywalls, no login walls inside RuneLite, and no API keys required.
 
 ## Building & Testing
