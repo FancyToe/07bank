@@ -20,8 +20,17 @@ public class BridgeClientTest
 	{
 		assertEquals("HLBHMA", BridgeClient.normalizePairCode("hlb-hma"));
 		assertEquals("ABC123", BridgeClient.normalizePairCode("  abc 123  "));
-		assertEquals("ABCDEF", BridgeClient.normalizePairCode("abcdef999"));
+		assertEquals("ABCDEFGH2345", BridgeClient.normalizePairCode("abcd-efgh-2345-999"));
 		assertEquals("", BridgeClient.normalizePairCode(null));
+	}
+
+	@Test
+	public void replacesTheShortCodesOfEarlierVersions()
+	{
+		assertFalse(BridgeClient.isPairCode("ABC123"));
+		assertFalse(BridgeClient.isPairCode(null));
+		assertTrue(BridgeClient.isPairCode("abcd-efgh-2345"));
+		assertEquals("ABCD-EFGH-2345", BridgeClient.formatPairCode("abcdefgh2345"));
 	}
 
 	@Test

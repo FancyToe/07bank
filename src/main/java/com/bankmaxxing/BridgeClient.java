@@ -34,6 +34,8 @@ public class BridgeClient
 	private static final MediaType JSON_TYPE = MediaType.parse("application/json; charset=utf-8");
 	private static final Pattern INVALID_TAG_CHARS = Pattern.compile("[^a-z0-9_\\- ]");
 	private static final int MAX_SLOT_INDEX = 799;
+	/** Long enough that a code, which is all it takes to see a bank, cannot be guessed. */
+	private static final int CODE_LENGTH = 12;
 
 	private final OkHttpClient httpClient;
 	private final Gson gson;
@@ -85,7 +87,19 @@ public class BridgeClient
 			return "";
 		}
 		String cleaned = raw.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
-		return cleaned.length() > 6 ? cleaned.substring(0, 6) : cleaned;
+		return cleaned.length() > CODE_LENGTH ? cleaned.substring(0, CODE_LENGTH) : cleaned;
+	}
+
+	/** False for no code, and for the shorter ones of earlier versions. */
+	public static boolean isPairCode(String raw)
+	{
+		return normalizePairCode(raw).length() == CODE_LENGTH;
+	}
+
+	/** The code as shown to the player: ABCD-EFGH-JKLM. */
+	public static String formatPairCode(String raw)
+	{
+		return normalizePairCode(raw).replaceAll("(.{4})(?=.)", "$1-");
 	}
 
 	public static String sanitizeBaseUrl(String raw)
@@ -120,10 +134,10 @@ public class BridgeClient
 	{
 		JsonObject reply = send(new Request.Builder()
 			.url(sanitizeBaseUrl(studioUrl) + "/api/bridge/create")
-			.post(RequestBody.create(JSON_TYPE, "{}"))
+			.post(RequestBody.create(JSON_TYPE, "{\"codeLength\":" + CODE_LENGTH + "}"))
 			.build(), "Could not connect");
 		String code = normalizePairCode(getOptionalString(reply, "code", ""));
-		if (code.length() != 6)
+		if (!isPairCode(code))
 		{
 			throw new IOException("07bank did not return a connection code. Try again.");
 		}

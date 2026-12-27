@@ -37,7 +37,7 @@ public class BankMaxxingBridgePanel extends PluginPanel
 	private final JButton openButton = new JButton("Open 07bank");
 	private final JButton copyButton = new JButton("Copy bank");
 	private final JTextField codeField = new JTextField();
-	private final JPanel codeRow = new JPanel(new BorderLayout(6, 0));
+	private final JPanel codeRow = new JPanel(new BorderLayout(0, 3));
 	private final JTextArea statusArea = new JTextArea(5, 18);
 
 	public BankMaxxingBridgePanel(BankMaxxingBridgePlugin plugin, BankMaxxingBridgeConfig config)
@@ -105,9 +105,9 @@ public class BankMaxxingBridgePanel extends PluginPanel
 		copyButton.setToolTipText("Copy your item list as text");
 		undoButton.addActionListener(e -> plugin.undoLastApply());
 		backupsButton.addActionListener(e -> plugin.chooseBackup());
-		openButton.addActionListener(e -> LinkBrowser.browse(config.pairCode().isEmpty()
-			? BridgeClient.sanitizeBaseUrl(config.studioUrl())
-			: BridgeClient.connectUrl(config.studioUrl(), config.pairCode())));
+		openButton.addActionListener(e -> LinkBrowser.browse(BridgeClient.isPairCode(config.pairCode())
+			? BridgeClient.connectUrl(config.studioUrl(), config.pairCode())
+			: BridgeClient.sanitizeBaseUrl(config.studioUrl())));
 		copyButton.addActionListener(e -> plugin.copyBankTsvToClipboard());
 		for (JButton button : new JButton[]{undoButton, backupsButton, openButton, copyButton})
 		{
@@ -126,10 +126,10 @@ public class BankMaxxingBridgePanel extends PluginPanel
 		codeField.setHorizontalAlignment(JTextField.CENTER);
 		codeField.setFont(new Font(Font.MONOSPACED, Font.BOLD, 13));
 		codeRow.setBackground(ColorScheme.DARK_GRAY_COLOR);
-		codeRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
+		codeRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 46));
 		codeRow.setAlignmentX(Component.LEFT_ALIGNMENT);
 		codeRow.setToolTipText("Enter it on 07bank on another computer or phone. Anyone with it can see this bank.");
-		codeRow.add(codeLabel, BorderLayout.WEST);
+		codeRow.add(codeLabel, BorderLayout.NORTH);
 		codeRow.add(codeField, BorderLayout.CENTER);
 		content.add(codeRow);
 		setCode(config.pairCode());
@@ -149,11 +149,11 @@ public class BankMaxxingBridgePanel extends PluginPanel
 
 	public void setCode(String raw)
 	{
-		String code = BridgeClient.normalizePairCode(raw);
+		boolean usable = BridgeClient.isPairCode(raw);
 		SwingUtilities.invokeLater(() ->
 		{
-			codeField.setText(code.length() == 6 ? code.substring(0, 3) + "-" + code.substring(3) : "");
-			codeRow.setVisible(code.length() == 6);
+			codeField.setText(usable ? BridgeClient.formatPairCode(raw) : "");
+			codeRow.setVisible(usable);
 		});
 	}
 

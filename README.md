@@ -42,6 +42,7 @@ To use 07bank on another computer or phone, enter the code at the bottom of the 
 
 * **Zero background telemetry:** Network calls run *only* when you click **Sync** or **Apply**.
 * **Minimal payload:** `itemId`, `name`, `quantity`, your bank tag tabs, and a random ID the plugin makes for each of your accounts so their banks stay apart. Never your RSN, RuneLite's account hash, world, or chat logs.
+* **You can delete it:** what was synced is deleted after 30 days without use, or at once with **Delete all my data** on the website. See the [privacy page](https://07bank.app/privacy).
 * **100% Free & Open Source:** No paywalls, no login walls inside RuneLite, and no API keys required.
 
 ## Building & Testing
@@ -52,3 +53,7 @@ To use 07bank on another computer or phone, enter the code at the bottom of the 
 ```
 
 On Windows, use `.\gradlew.bat` in place of `./gradlew`. You need JDK 11. To log in with a Jagex account, follow RuneLite's [Using Jagex Accounts](https://github.com/runelite/runelite/wiki/Using-Jagex-Accounts) page.
+
+## Credits
+
+Created using intellectual property belonging to Jagex Limited under the terms of Jagex's Fan Content Policy. This content is not endorsed by or affiliated with Jagex.
