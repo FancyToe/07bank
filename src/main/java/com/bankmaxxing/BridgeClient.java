@@ -83,6 +83,11 @@ public class BridgeClient
 
 	public int syncBank(String studioUrl, String rawPairCode, List<BankItem> bankItems) throws IOException
 	{
+		return syncBank(studioUrl, rawPairCode, bankItems, null);
+	}
+
+	public int syncBank(String studioUrl, String rawPairCode, List<BankItem> bankItems, List<LayoutTab> existingTabs) throws IOException
+	{
 		String code = normalizePairCode(rawPairCode);
 		if (code.length() != 6)
 		{
@@ -93,18 +98,7 @@ public class BridgeClient
 			throw new IOException("No bank items cached yet. Open your bank in-game first.");
 		}
 
-		JsonObject payload = new JsonObject();
-		payload.addProperty("code", code);
-		JsonArray itemsArr = new JsonArray();
-		for (BankItem item : bankItems)
-		{
-			JsonObject o = new JsonObject();
-			o.addProperty("id", item.getId());
-			o.addProperty("name", item.getName());
-			o.addProperty("quantity", item.getQuantity());
-			itemsArr.add(o);
-		}
-		payload.add("bankItems", itemsArr);
+		JsonObject payload = buildSyncBankPayload(code, bankItems, existingTabs);
 
 		String url = sanitizeBaseUrl(studioUrl) + "/api/bridge/sync-bank";
 		Request req = new Request.Builder()
@@ -122,6 +116,70 @@ public class BridgeClient
 			JsonObject obj = gson.fromJson(body, JsonObject.class);
 			return getOptionalInt(obj, "syncedItems", bankItems.size());
 		}
+	}
+
+	static JsonObject buildSyncBankPayload(String code, List<BankItem> bankItems, List<LayoutTab> existingTabs)
+	{
+		JsonObject payload = new JsonObject();
+		payload.addProperty("code", code);
+		JsonArray itemsArr = new JsonArray();
+		for (BankItem item : bankItems)
+		{
+			JsonObject o = new JsonObject();
+			o.addProperty("id", item.getId());
+			o.addProperty("name", item.getName());
+			o.addProperty("quantity", item.getQuantity());
+			itemsArr.add(o);
+		}
+		payload.add("bankItems", itemsArr);
+
+		if (existingTabs != null && !existingTabs.isEmpty())
+		{
+			JsonArray tabsArr = new JsonArray();
+			for (LayoutTab tab : existingTabs)
+			{
+				if (tab == null || tab.getId() == null || tab.getId().trim().isEmpty())
+				{
+					continue;
+				}
+				if (tab.getSlotToItemId() == null || tab.getSlotToItemId().isEmpty())
+				{
+					continue;
+				}
+				JsonObject t = new JsonObject();
+				t.addProperty("id", tab.getId());
+				t.addProperty("title", tab.getTitle() != null && !tab.getTitle().trim().isEmpty() ? tab.getTitle() : tab.getId());
+				t.addProperty("icon", tab.getIconId());
+
+				JsonArray slotsArr = new JsonArray();
+				tab.getSlotToItemId().entrySet().stream()
+					.sorted(Map.Entry.comparingByKey())
+					.forEach(e ->
+					{
+						int slot = e.getKey();
+						int itemId = e.getValue();
+						if (itemId > 0 && slot >= 0 && slot <= MAX_SLOT_INDEX)
+						{
+							JsonArray pair = new JsonArray();
+							pair.add(itemId);
+							pair.add(slot);
+							slotsArr.add(pair);
+						}
+					});
+				if (slotsArr.size() == 0)
+				{
+					continue;
+				}
+				t.add("slots", slotsArr);
+				tabsArr.add(t);
+			}
+			if (tabsArr.size() > 0)
+			{
+				payload.add("tabs", tabsArr);
+			}
+		}
+
+		return payload;
 	}
 
 	public PulledLayout pullLayout(String studioUrl, String rawPairCode) throws IOException

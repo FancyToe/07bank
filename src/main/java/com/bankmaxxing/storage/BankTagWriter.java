@@ -38,6 +38,144 @@ public class BankTagWriter
 			.collect(Collectors.toList());
 	}
 
+	public List<LayoutTab> readCurrentTabs()
+	{
+		List<LayoutTab> result = new ArrayList<>();
+		List<String> tabNames = getExistingTabNames();
+		if (tabNames.isEmpty())
+		{
+			return result;
+		}
+
+		Set<String> tabSet = new LinkedHashSet<>(tabNames);
+		Map<String, List<Integer>> tagToItems = new LinkedHashMap<>();
+		List<String> itemKeys = configManager.getConfigurationKeys(BANK_TAGS_GROUP + ".item_");
+		if (itemKeys != null)
+		{
+			for (String fullKey : itemKeys)
+			{
+				int dot = fullKey.indexOf('.');
+				if (dot <= 0)
+				{
+					continue;
+				}
+				String key = fullKey.substring(dot + 1);
+				if (!key.startsWith("item_"))
+				{
+					continue;
+				}
+				int itemId;
+				try
+				{
+					itemId = Integer.parseInt(key.substring("item_".length()));
+				}
+				catch (NumberFormatException ex)
+				{
+					continue;
+				}
+				if (itemId <= 0)
+				{
+					continue;
+				}
+				String rawTags = configManager.getConfiguration(BANK_TAGS_GROUP, key);
+				if (rawTags == null || rawTags.trim().isEmpty())
+				{
+					continue;
+				}
+				for (String t : rawTags.split(","))
+				{
+					String tid = t.trim();
+					if (!tid.isEmpty() && tabSet.contains(tid))
+					{
+						tagToItems.computeIfAbsent(tid, k -> new ArrayList<>()).add(itemId);
+					}
+				}
+			}
+		}
+
+		for (String tid : tabNames)
+		{
+			Map<Integer, Integer> slotToItem = new LinkedHashMap<>();
+			Set<Integer> placedItems = new LinkedHashSet<>();
+
+			String layoutRaw = configManager.getConfiguration(BANK_TAG_LAYOUTS_GROUP, "layout_" + tid);
+			if (layoutRaw != null && !layoutRaw.trim().isEmpty())
+			{
+				for (String entry : layoutRaw.split(","))
+				{
+					String trimmed = entry.trim();
+					int colon = trimmed.indexOf(':');
+					if (colon <= 0 || colon >= trimmed.length() - 1)
+					{
+						continue;
+					}
+					try
+					{
+						int itemId = Integer.parseInt(trimmed.substring(0, colon).trim());
+						int slot = Integer.parseInt(trimmed.substring(colon + 1).trim());
+						if (itemId > 0 && slot >= 0 && slot <= 799 && !slotToItem.containsKey(slot))
+						{
+							slotToItem.put(slot, itemId);
+							placedItems.add(itemId);
+						}
+					}
+					catch (NumberFormatException ignored)
+					{
+					}
+				}
+			}
+
+			List<Integer> taggedItems = tagToItems.get(tid);
+			if (taggedItems != null && !taggedItems.isEmpty())
+			{
+				int nextSlot = 0;
+				for (Integer itemId : taggedItems)
+				{
+					if (itemId == null || itemId <= 0 || placedItems.contains(itemId))
+					{
+						continue;
+					}
+					while (nextSlot <= 799 && slotToItem.containsKey(nextSlot))
+					{
+						nextSlot++;
+					}
+					if (nextSlot > 799)
+					{
+						break;
+					}
+					slotToItem.put(nextSlot, itemId);
+					placedItems.add(itemId);
+				}
+			}
+
+			if (slotToItem.isEmpty())
+			{
+				continue;
+			}
+
+			int iconId = 0;
+			String iconRaw = configManager.getConfiguration(BANK_TAGS_GROUP, "icon_" + tid);
+			if (iconRaw != null && !iconRaw.trim().isEmpty())
+			{
+				try
+				{
+					iconId = Integer.parseInt(iconRaw.trim());
+				}
+				catch (NumberFormatException ignored)
+				{
+				}
+			}
+			if (iconId <= 0)
+			{
+				iconId = slotToItem.values().iterator().next();
+			}
+
+			result.add(new LayoutTab(tid, tid, iconId, slotToItem));
+		}
+
+		return result;
+	}
+
 	public void applyTabs(List<LayoutTab> tabs, boolean replaceExisting)
 	{
 		if (replaceExisting)

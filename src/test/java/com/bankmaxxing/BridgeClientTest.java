@@ -83,4 +83,36 @@ public class BridgeClientTest
 		assertFalse(pulled.isHasPendingLayout());
 		assertTrue(pulled.getTabs().isEmpty());
 	}
+
+	@Test
+	public void buildsSyncBankPayloadWithOptionalTabs()
+	{
+		java.util.List<com.bankmaxxing.model.BankItem> items = java.util.Collections.singletonList(
+			new com.bankmaxxing.model.BankItem(27717, "Osmumten's fang", 1)
+		);
+
+		com.google.gson.JsonObject withoutTabs = BridgeClient.buildSyncBankPayload("ABC123", items, null);
+		assertEquals("ABC123", withoutTabs.get("code").getAsString());
+		assertEquals(1, withoutTabs.getAsJsonArray("bankItems").size());
+		assertFalse(withoutTabs.has("tabs"));
+
+		java.util.Map<Integer, Integer> slots = new java.util.LinkedHashMap<>();
+		slots.put(4, 26219);
+		slots.put(1, 27717);
+		slots.put(900, 999);
+		LayoutTab toa = new LayoutTab("toa", "ToA", 26219, slots);
+
+		com.google.gson.JsonObject withTabs = BridgeClient.buildSyncBankPayload("ABC123", items, java.util.Collections.singletonList(toa));
+		assertTrue(withTabs.has("tabs"));
+		assertEquals(1, withTabs.getAsJsonArray("tabs").size());
+		com.google.gson.JsonObject tabObj = withTabs.getAsJsonArray("tabs").get(0).getAsJsonObject();
+		assertEquals("toa", tabObj.get("id").getAsString());
+		assertEquals("ToA", tabObj.get("title").getAsString());
+		assertEquals(26219, tabObj.get("icon").getAsInt());
+		assertEquals(2, tabObj.getAsJsonArray("slots").size());
+		assertEquals(27717, tabObj.getAsJsonArray("slots").get(0).getAsJsonArray().get(0).getAsInt());
+		assertEquals(1, tabObj.getAsJsonArray("slots").get(0).getAsJsonArray().get(1).getAsInt());
+		assertEquals(26219, tabObj.getAsJsonArray("slots").get(1).getAsJsonArray().get(0).getAsInt());
+		assertEquals(4, tabObj.getAsJsonArray("slots").get(1).getAsJsonArray().get(1).getAsInt());
+	}
 }

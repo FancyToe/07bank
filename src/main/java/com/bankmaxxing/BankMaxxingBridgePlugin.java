@@ -231,8 +231,18 @@ public class BankMaxxingBridgePlugin extends Plugin
 		{
 			try
 			{
-				int synced = bridgeClient.syncBank(config.studioUrl(), pairCode, items);
-				panel.setStatus("Synced " + synced + " items! Switch to BankMaxxing Web Studio to edit with Banker AI.", false);
+				List<LayoutTab> existingTabs = new ArrayList<>();
+				try
+				{
+					existingTabs = bankTagWriter.readCurrentTabs();
+				}
+				catch (Exception ex)
+				{
+					log.warn("Could not read existing bank tags for sync", ex);
+				}
+				int synced = bridgeClient.syncBank(config.studioUrl(), pairCode, items, existingTabs);
+				String tabNote = existingTabs.isEmpty() ? "" : " and " + existingTabs.size() + " existing tab(s)";
+				panel.setStatus("Synced " + synced + " items" + tabNote + "! Switch to BankMaxxing Web Studio to edit with Banker AI.", false);
 			}
 			catch (Exception ex)
 			{
