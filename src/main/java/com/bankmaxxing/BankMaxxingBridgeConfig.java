@@ -13,7 +13,7 @@ public interface BankMaxxingBridgeConfig extends Config
 	@ConfigItem(
 		keyName = "pairCode",
 		name = "Pair Code",
-		description = "6-character pair code from BankMaxxing Web Studio (e.g. HLB-HMA)",
+		description = "6-character pair code from 07bank (e.g. HLB-HMA)",
 		position = 1
 	)
 	default String pairCode()
@@ -34,8 +34,8 @@ public interface BankMaxxingBridgeConfig extends Config
 
 	@ConfigItem(
 		keyName = "studioUrl",
-		name = "Studio URL",
-		description = "BankMaxxing Web Studio base URL.",
+		name = "07bank URL",
+		description = "Address of the 07bank website.",
 		position = 3
 	)
 	default String studioUrl()

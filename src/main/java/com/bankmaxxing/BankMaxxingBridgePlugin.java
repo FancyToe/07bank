@@ -42,8 +42,8 @@ import okhttp3.OkHttpClient;
 
 @Slf4j
 @PluginDescriptor(
-	name = "BankMaxxing Bridge",
-	description = "Optional bridge for BankMaxxing Web Studio: syncs your bank, worn and carried items on demand and applies bank tag tabs and layouts with automatic backup.",
+	name = "07bank Bridge",
+	description = "Optional bridge for 07bank: syncs your bank, worn and carried items on demand and applies bank tag tabs and layouts with automatic backup.",
 	tags = {"bank", "tags", "layouts", "sync", "bridge"}
 )
 public class BankMaxxingBridgePlugin extends Plugin
@@ -99,7 +99,7 @@ public class BankMaxxingBridgePlugin extends Plugin
 		bankTagWriter.forgetRemovedTabs();
 		executor = Executors.newSingleThreadExecutor(r ->
 		{
-			Thread t = new Thread(r, "bankmaxxing-bridge");
+			Thread t = new Thread(r, "07bank-bridge");
 			t.setDaemon(true);
 			return t;
 		});
@@ -107,7 +107,7 @@ public class BankMaxxingBridgePlugin extends Plugin
 		panel = new BankMaxxingBridgePanel(this, config);
 		BufferedImage icon = ImageUtil.loadImageResource(getClass(), "/com/bankmaxxing/icon.png");
 		navButton = NavigationButton.builder()
-			.tooltip("BankMaxxing Bridge")
+			.tooltip("07bank Bridge")
 			.icon(icon)
 			.priority(6)
 			.panel(panel)
@@ -212,18 +212,18 @@ public class BankMaxxingBridgePlugin extends Plugin
 			return;
 		}
 		panel.setBusy(true);
-		panel.setStatus("Syncing " + items.size() + " items to BankMaxxing Studio...", false);
+		panel.setStatus("Syncing " + items.size() + " items to 07bank...", false);
 
 		executor.submit(() ->
 		{
 			try
 			{
 				int synced = bridgeClient.syncBank(config.studioUrl(), pairCode, items);
-				panel.setStatus("Synced " + synced + " items! Switch to BankMaxxing Web Studio to edit with Banker AI.", false);
+				panel.setStatus("Synced " + synced + " items! Switch to 07bank to edit with Banker AI.", false);
 			}
 			catch (Exception ex)
 			{
-				log.warn("BankMaxxing sync failed", ex);
+				log.warn("07bank sync failed", ex);
 				panel.setStatus("Sync failed: " + ex.getMessage(), true);
 			}
 			finally
@@ -236,7 +236,7 @@ public class BankMaxxingBridgePlugin extends Plugin
 	public void pullAndApplyFromStudio(String pairCode)
 	{
 		panel.setBusy(true);
-		panel.setStatus("Checking BankMaxxing Studio for pushed layouts...", false);
+		panel.setStatus("Checking 07bank for pushed layouts...", false);
 
 		executor.submit(() ->
 		{
@@ -245,7 +245,7 @@ public class BankMaxxingBridgePlugin extends Plugin
 				BridgeClient.PulledLayout pulled = bridgeClient.pullLayout(config.studioUrl(), pairCode);
 				if (!pulled.isHasPendingLayout() || pulled.getTabs().isEmpty())
 				{
-					panel.setStatus("No pushed layouts found for this Pair Code yet. Click 'Push to RuneLite' in Web Studio first.", false);
+					panel.setStatus("No pushed layouts found for this Pair Code yet. Click 'Push to RuneLite' on 07bank first.", false);
 					return;
 				}
 
@@ -253,7 +253,7 @@ public class BankMaxxingBridgePlugin extends Plugin
 			}
 			catch (Exception ex)
 			{
-				log.warn("BankMaxxing pull failed", ex);
+				log.warn("07bank pull failed", ex);
 				panel.setStatus("Pull failed: " + ex.getMessage(), true);
 			}
 			finally
@@ -308,7 +308,7 @@ public class BankMaxxingBridgePlugin extends Plugin
 		int choice = JOptionPane.showConfirmDialog(
 			panel,
 			summary.toString(),
-			"Apply BankMaxxing Layouts?",
+			"Apply 07bank Layouts?",
 			JOptionPane.OK_CANCEL_OPTION,
 			JOptionPane.QUESTION_MESSAGE
 		);
@@ -340,7 +340,7 @@ public class BankMaxxingBridgePlugin extends Plugin
 		}
 		catch (Exception ex)
 		{
-			log.warn("Failed to apply BankMaxxing layouts", ex);
+			log.warn("Failed to apply 07bank layouts", ex);
 			panel.setStatus("Apply failed: " + ex.getMessage(), true);
 		}
 	}
@@ -352,14 +352,14 @@ public class BankMaxxingBridgePlugin extends Plugin
 			Optional<Path> latest = backupManager.latestBackup();
 			if (latest.isEmpty())
 			{
-				panel.setStatus("No BankMaxxing backups found yet.", true);
+				panel.setStatus("No 07bank backups found yet.", true);
 				return;
 			}
 			int choice = JOptionPane.showConfirmDialog(
 				panel,
 				"Put your bank tags back to " + latest.get().getFileName() + "?\n"
 					+ "Tag changes made since that backup will be undone.",
-				"Restore BankMaxxing Backup?",
+				"Restore 07bank Backup?",
 				JOptionPane.OK_CANCEL_OPTION,
 				JOptionPane.WARNING_MESSAGE
 			);
@@ -391,7 +391,7 @@ public class BankMaxxingBridgePlugin extends Plugin
 			}
 			else
 			{
-				panel.setStatus("No BankMaxxing backups found yet.", true);
+				panel.setStatus("No 07bank backups found yet.", true);
 			}
 		}
 		catch (Exception ex)

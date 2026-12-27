@@ -15,6 +15,8 @@ import java.nio.file.Paths;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,14 +37,24 @@ public class BackupManager
 	private final ConfigManager configManager;
 	private final Gson gson;
 	private final Path backupDir;
+	private final List<Path> backupDirs = new ArrayList<>();
 
 	public BackupManager(ConfigManager configManager, Gson gson)
 	{
-		this(configManager, gson, Paths.get(RuneLite.RUNELITE_DIR.getPath(), "bankmaxxing-backups"));
+		// Backups made under the old name stay where they are and are still found
+		this(configManager, gson,
+			Paths.get(RuneLite.RUNELITE_DIR.getPath(), "07bank-backups"),
+			Paths.get(RuneLite.RUNELITE_DIR.getPath(), "bankmaxxing-backups"));
 	}
 
-	public BackupManager(ConfigManager configManager, Gson gson, Path backupDir)
+	/**
+	 * @param backupDir where new backups are written
+	 * @param olderDirs folders that are only searched for existing backups
+	 */
+	public BackupManager(ConfigManager configManager, Gson gson, Path backupDir, Path... olderDirs)
 	{
+		backupDirs.add(backupDir);
+		backupDirs.addAll(Arrays.asList(olderDirs));
 		this.configManager = configManager;
 		this.gson = gson;
 		this.backupDir = backupDir;
@@ -55,16 +67,22 @@ public class BackupManager
 
 	public Optional<Path> latestBackup() throws IOException
 	{
-		if (!Files.exists(backupDir))
+		List<Path> backups = new ArrayList<>();
+		for (Path dir : backupDirs)
 		{
-			return Optional.empty();
+			if (!Files.exists(dir))
+			{
+				continue;
+			}
+			try (Stream<Path> stream = Files.list(dir))
+			{
+				stream
+					.filter(p -> p.getFileName().toString().startsWith(BACKUP_PREFIX) && p.getFileName().toString().endsWith(".json"))
+					.forEach(backups::add);
+			}
 		}
-		try (Stream<Path> stream = Files.list(backupDir))
-		{
-			return stream
-				.filter(p -> p.getFileName().toString().startsWith(BACKUP_PREFIX) && p.getFileName().toString().endsWith(".json"))
-				.max(Comparator.comparing(p -> p.getFileName().toString()));
-		}
+		// File names carry the time, so the newest sorts last whichever folder it is in
+		return backups.stream().max(Comparator.comparing(p -> p.getFileName().toString()));
 	}
 
 	/**

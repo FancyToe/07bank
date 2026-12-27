@@ -1,15 +1,15 @@
-# BankMaxxing Bridge (RuneLite Plugin)
+# 07bank Bridge (RuneLite Plugin)
 
-Optional open-source RuneLite bridge plugin for **[BankMaxxing Web Studio](https://bankmaxxing-api-900045045030.us-east1.run.app)**.
+Optional open-source RuneLite bridge plugin for **[07bank](https://bankmaxxing-api-900045045030.us-east1.run.app)**, formerly BankMaxxing.
 
-All layout design, visual 8-column editing, and AI assistance live in the BankMaxxing Web Studio. This plugin is intentionally minimal and auditable so you can sync your bank and apply finished **Bank Tags** and their layouts cleanly without copy-pasting strings.
+All layout design, visual 8-column editing, and AI assistance live on the 07bank website. This plugin is intentionally minimal and auditable so you can sync your bank and apply finished **Bank Tags** and their layouts cleanly without copy-pasting strings.
 
 ## What This Plugin Does
 
 1. **Read-Only Item Scan:** Caches your bank's unique item IDs, names, and quantities locally when you open your bank in-game. Sync and copy add what you are wearing and carrying at that moment.
-2. **Explicit 1-Click Sync:** When you click **1. Sync Bank to Studio**, sends that list to your 6-character Pair Code session.
-3. **Pull & Apply with Auto-Backup:** When you click **3. Pull & Apply Layouts** with your bank closed, previews every tab, saves a local JSON backup in `~/.runelite/bankmaxxing-backups/`, and writes your tabs via RuneLite's `ConfigManager`.
-4. **Restore & Offline TSV:** Restore your previous tag setup anytime, or copy the same item list as TSV to your clipboard without touching the network.
+2. **Explicit 1-Click Sync:** When you click **1. Sync Bank to 07bank**, sends that list to your 6-character Pair Code session.
+3. **Pull & Apply with Auto-Backup:** When you click **3. Pull & Apply Layouts** with your bank closed, previews every tab, saves a local JSON backup in `~/.runelite/07bank-backups/`, and writes your tabs via RuneLite's `ConfigManager`.
+4. **Restore & Offline TSV:** Restore your previous tag setup anytime (backups made under the old name are still found), or copy the same item list as TSV to your clipboard without touching the network.
 
 ## Layouts and Your Own Tabs
 

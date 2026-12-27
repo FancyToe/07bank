@@ -21,7 +21,7 @@ import okhttp3.RequestBody;
 import okhttp3.Response;
 
 /**
- * Minimal HTTP bridge client talking exclusively to the BankMaxxing Studio pair-code endpoints.
+ * Minimal HTTP bridge client talking exclusively to the 07bank pair-code endpoints.
  * Sends ONLY item IDs, item names, and quantities on explicit user action (never RSN or account info).
  */
 public class BridgeClient
@@ -77,7 +77,7 @@ public class BridgeClient
 		String code = normalizePairCode(rawPairCode);
 		if (code.length() != 6)
 		{
-			throw new IOException("Enter your 6-character Pair Code from BankMaxxing Studio first.");
+			throw new IOException("Enter your 6-character Pair Code from 07bank first.");
 		}
 		if (bankItems == null || bankItems.isEmpty())
 		{
@@ -120,7 +120,7 @@ public class BridgeClient
 		String code = normalizePairCode(rawPairCode);
 		if (code.length() != 6)
 		{
-			throw new IOException("Enter your 6-character Pair Code from BankMaxxing Studio first.");
+			throw new IOException("Enter your 6-character Pair Code from 07bank first.");
 		}
 
 		String url = sanitizeBaseUrl(studioUrl) + "/api/bridge/pull-layout?code=" + code;
@@ -142,12 +142,12 @@ public class BridgeClient
 		JsonObject root = PARSER_GSON.fromJson(json, JsonObject.class);
 		if (root == null)
 		{
-			return new PulledLayout(false, "BankMaxxing Layout", new ArrayList<>());
+			return new PulledLayout(false, "07bank Layout", new ArrayList<>());
 		}
 		boolean hasPending = root.has("hasPendingLayout") && root.get("hasPendingLayout").getAsBoolean();
 		String planTitle = root.has("planTitle") && !root.get("planTitle").isJsonNull()
 			? root.get("planTitle").getAsString()
-			: "BankMaxxing Layout";
+			: "07bank Layout";
 
 		List<LayoutTab> tabs = new ArrayList<>();
 		if (root.has("tabs") && root.get("tabs").isJsonArray())

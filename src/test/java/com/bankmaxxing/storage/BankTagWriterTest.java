@@ -6,6 +6,9 @@ import java.io.File;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -184,6 +187,23 @@ public class BankTagWriterTest
 		// The replaced state is saved too, without becoming the latest backup
 		assertTrue(Arrays.stream(dir.list()).anyMatch(f -> f.startsWith("before-restore-")));
 		assertTrue(backups.latestBackup().get().getFileName().toString().startsWith("backup-"));
+	}
+
+	@Test
+	public void findsBackupsMadeUnderTheOldNameAndPrefersNewerOnes() throws Exception
+	{
+		File dir = folder.newFolder("07bank-backups");
+		File oldDir = folder.newFolder("bankmaxxing-backups");
+		Files.write(oldDir.toPath().resolve("backup-20200101-000000.json"),
+			"{\"banktags.tagtabs\":\"old\"}".getBytes(StandardCharsets.UTF_8));
+		BackupManager backups = new BackupManager(configManager, new Gson(), dir.toPath(), oldDir.toPath());
+
+		assertTrue(backups.restoreLatestBackup().isPresent());
+		assertEquals("old", store.get("banktags.tagtabs"));
+
+		Path newer = backups.createBackup();
+		assertEquals(dir.toPath(), newer.getParent());
+		assertEquals(newer, backups.latestBackup().get());
 	}
 
 	/** Pairs of slot and item id. */
