@@ -77,7 +77,7 @@ On Windows, use `.\gradlew.bat` in place of `./gradlew`. You need JDK 11. To log
 
 ## Help
 
-Found a bug or have an idea? [Open an issue](https://github.com/FancyToe/osrs-bankmaxxing/issues). Issues are public, so leave out your connection code.
+Found a bug or have an idea? [Open an issue](https://github.com/FancyToe/07bank/issues). Issues are public, so leave out your connection code.
 
 ## Credits
 
