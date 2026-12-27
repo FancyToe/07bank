@@ -1,7 +1,6 @@
-package com.banktagarchitect.storage;
+package com.bankmaxxing.storage;
 
-import com.banktagarchitect.model.ArchitectPlan;
-import com.banktagarchitect.model.LayoutTab;
+import com.bankmaxxing.model.LayoutTab;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -39,7 +38,7 @@ public class BankTagWriter
 			.collect(Collectors.toList());
 	}
 
-	public void applyPlan(ArchitectPlan plan, boolean replaceExisting)
+	public void applyTabs(List<LayoutTab> tabs, boolean replaceExisting)
 	{
 		if (replaceExisting)
 		{
@@ -47,7 +46,7 @@ public class BankTagWriter
 		}
 
 		Set<String> tabOrder = new LinkedHashSet<>();
-		for (LayoutTab tab : plan.getTabs())
+		for (LayoutTab tab : tabs)
 		{
 			tabOrder.add(tab.getId());
 		}
@@ -58,7 +57,7 @@ public class BankTagWriter
 
 		Map<Integer, Set<String>> itemToTabs = new LinkedHashMap<>();
 
-		for (LayoutTab tab : plan.getTabs())
+		for (LayoutTab tab : tabs)
 		{
 			String tid = tab.getId();
 			configManager.setConfiguration(BANK_TAGS_GROUP, "icon_" + tid, String.valueOf(tab.getIconId()));
@@ -101,24 +100,5 @@ public class BankTagWriter
 		configManager.setConfiguration(BANK_TAGS_GROUP, "useTabs", "true");
 		configManager.setConfiguration(BANK_TAG_LAYOUTS_GROUP, "layoutEnabledByDefault", "true");
 		configManager.setConfiguration(BANK_TAG_LAYOUTS_GROUP, "showLayoutPlaceholders", "true");
-	}
-
-	public static String formatImportString(LayoutTab tab)
-	{
-		String layoutPart = tab.getSlotToItemId().entrySet().stream()
-			.sorted(Map.Entry.comparingByKey())
-			.map(e -> e.getValue() + ":" + e.getKey())
-			.collect(Collectors.joining(","));
-
-		String itemIds = tab.getSlotToItemId().values().stream()
-			.distinct()
-			.map(String::valueOf)
-			.collect(Collectors.joining(","));
-
-		return "banktaglayoutsplugin:" + tab.getId()
-			+ "," + layoutPart
-			+ ",banktag:" + tab.getId()
-			+ "," + tab.getIconId()
-			+ "," + itemIds;
 	}
 }

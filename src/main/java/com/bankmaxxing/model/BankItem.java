@@ -1,4 +1,4 @@
-package com.banktagarchitect.model;
+package com.bankmaxxing.model;
 
 import lombok.Value;
 

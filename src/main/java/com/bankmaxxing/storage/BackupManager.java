@@ -1,4 +1,4 @@
-package com.banktagarchitect.storage;
+package com.bankmaxxing.storage;
 
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
@@ -34,7 +34,7 @@ public class BackupManager
 
 	public BackupManager(ConfigManager configManager, Gson gson)
 	{
-		this(configManager, gson, Paths.get(RuneLite.RUNELITE_DIR.getPath(), "bank-tag-architect-backups"));
+		this(configManager, gson, Paths.get(RuneLite.RUNELITE_DIR.getPath(), "bankmaxxing-backups"));
 	}
 
 	public BackupManager(ConfigManager configManager, Gson gson, Path backupDir)
@@ -94,9 +94,7 @@ public class BackupManager
 			{
 				continue;
 			}
-			String group = fullKey.substring(0, dot);
-			String key = fullKey.substring(dot + 1);
-			configManager.setConfiguration(group, key, entry.getValue());
+			configManager.setConfiguration(fullKey.substring(0, dot), fullKey.substring(dot + 1), entry.getValue());
 		}
 
 		return latest;

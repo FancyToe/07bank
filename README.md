@@ -1,21 +1,24 @@
-# Bank Tag Architect (RuneLite Plugin)
+# BankMaxxing Bridge (RuneLite Plugin)
 
-AI-powered OSRS **Bank Tag Layout** generator for RuneLite. Scans your real bank in-client and uses your chosen LLM (**OpenAI**, **Anthropic Claude**, **Google Gemini**, **OpenRouter**, or **local Ollama**) to generate optimal equipped-silhouette boss, activity, and 100%-coverage storage tabs directly into `Bank Tags` + `Bank Tag Layouts`.
+Optional open-source RuneLite bridge plugin for **[BankMaxxing Web Studio](https://bankmaxxing-api-900045045030.us-east1.run.app)**.
 
-## Features
-- **Live Bank Scanner**: Automatically captures `(itemId, name, quantity)` when you open your bank (skipping empty placeholders).
-- **Multi-Provider BYOK + Local Ollama**: Plug in your own API key (stored locally with `secret = true`) or run 100% locally with Ollama.
-- **Equipped Paper-Doll + ZigZag Layouts**: Formats PvM and skilling-activity tabs with worn gear on the left (`Cols 0–2`), a blank spacer (`Col 3`), switches/teleports/Rune Pouch on the right (`Cols 4–7`), and ZigZag supplies underneath.
-- **Strict Validation**: Strips any hallucinated/unowned item IDs, prevents slot collisions, and sanitizes RuneLite tag names before writing.
-- **1-Click Backup & Restore**: Saves timestamped JSON snapshots to `~/.runelite/bank-tag-architect-backups/` before applying any changes.
-- **Direct Config Application + Import String Export**: Writes straight to RuneLite's `banktags` and `banktaglayouts` config groups, and lets you copy standard `banktaglayoutsplugin:...` strings to your clipboard.
+All layout design, visual 8-column editing, and AI assistance live in the BankMaxxing Web Studio. This plugin is intentionally minimal and auditable so you can sync your bank and apply finished **Bank Tags** & **Bank Tag Layouts** cleanly without copy-pasting strings.
 
-## Running Locally
-1. Open the `bank-tag-architect` folder in IntelliJ IDEA (or use Gradle CLI with JDK 11+).
-2. Run unit tests:
-   ```bash
-   gradle test
-   ```
-3. Launch a RuneLite dev client with the plugin loaded:
-   - Run `com.banktagarchitect.BankTagArchitectPluginTest` in IntelliJ (with `-ea` VM options).
-4. In RuneLite, open **Bank Tag Architect** in the right sidebar, configure your LLM provider in plugin settings, open your bank to scan, check your bosses/activities, and click **Generate & Apply Layouts**.
+## What This Plugin Does
+
+1. **Read-Only Bank Scan:** Caches your bank's unique item IDs, names, and quantities locally when you open your bank in-game.
+2. **Explicit 1-Click Sync:** When you click **1. Sync Bank to Studio**, sends your item list to your 6-character Pair Code session.
+3. **Pull & Apply with Auto-Backup:** When you click **3. Pull & Apply Layouts**, previews every tab, saves a local JSON backup in `~/.runelite/bankmaxxing-backups/`, and writes your tabs via RuneLite's `ConfigManager`.
+4. **1-Click Restore & Offline TSV:** Restore your previous tag setup anytime, or copy your bank TSV to clipboard without touching the network.
+
+## Privacy & RuneLite Compliance
+
+* **Zero background telemetry:** Network calls run *only* when you explicitly click **Sync** or **Pull**.
+* **Minimal payload:** Only `itemId`, `name`, and `quantity` are sent — never your RSN, account hash, world, or chat logs.
+* **100% Free & Open Source:** No paywalls, no login walls inside RuneLite, and no API keys required.
+
+## Building & Testing
+
+```bash
+gradle test build
+```
