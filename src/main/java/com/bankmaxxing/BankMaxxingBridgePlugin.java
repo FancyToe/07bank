@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.stream.Collectors;
 import javax.inject.Inject;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
@@ -231,18 +232,32 @@ public class BankMaxxingBridgePlugin extends Plugin
 		{
 			try
 			{
-				List<LayoutTab> existingTabs = new ArrayList<>();
+				// Left as null when they can't be read, so 07bank keeps the tabs of the last sync
+				List<LayoutTab> existingTabs = null;
 				try
 				{
-					existingTabs = bankTagWriter.readCurrentTabs();
+					existingTabs = bankTagWriter.readCurrentTabs(
+						items.stream().map(BankItem::getId).collect(Collectors.toList()));
 				}
 				catch (Exception ex)
 				{
 					log.warn("Could not read existing bank tags for sync", ex);
 				}
 				int synced = bridgeClient.syncBank(config.studioUrl(), pairCode, items, existingTabs);
-				String tabNote = existingTabs.isEmpty() ? "" : " and " + existingTabs.size() + " existing tab(s)";
-				panel.setStatus("Synced " + synced + " items" + tabNote + "! Switch to BankMaxxing Web Studio to edit with Banker AI.", false);
+				String tabNote;
+				if (existingTabs == null)
+				{
+					tabNote = " Your tag tabs could not be read, so they were not sent.";
+				}
+				else if (existingTabs.isEmpty())
+				{
+					tabNote = " No tag tabs were found in this RuneLite profile.";
+				}
+				else
+				{
+					tabNote = " " + existingTabs.size() + " tag tab(s) sent.";
+				}
+				panel.setStatus("Synced " + synced + " items!" + tabNote + " Switch to BankMaxxing Web Studio to edit with Banker AI.", existingTabs == null);
 			}
 			catch (Exception ex)
 			{

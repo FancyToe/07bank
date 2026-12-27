@@ -96,6 +96,9 @@ public class BridgeClientTest
 		assertEquals(1, withoutTabs.getAsJsonArray("bankItems").size());
 		assertFalse(withoutTabs.has("tabs"));
 
+		com.google.gson.JsonObject noTabsInGame = BridgeClient.buildSyncBankPayload("ABC123", items, java.util.Collections.emptyList());
+		assertEquals(0, noTabsInGame.getAsJsonArray("tabs").size());
+
 		java.util.Map<Integer, Integer> slots = new java.util.LinkedHashMap<>();
 		slots.put(4, 26219);
 		slots.put(1, 27717);

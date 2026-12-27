@@ -24,7 +24,7 @@ import okhttp3.Response;
 
 /**
  * Minimal HTTP bridge client talking exclusively to the BankMaxxing Studio pair-code endpoints.
- * Sends ONLY item IDs, item names, and quantities on explicit user action (never RSN or account info).
+ * Sends ONLY item IDs, item names, quantities and bank tag tabs on explicit user action (never RSN or account info).
  */
 public class BridgeClient
 {
@@ -133,7 +133,7 @@ public class BridgeClient
 		}
 		payload.add("bankItems", itemsArr);
 
-		if (existingTabs != null && !existingTabs.isEmpty())
+		if (existingTabs != null)
 		{
 			JsonArray tabsArr = new JsonArray();
 			for (LayoutTab tab : existingTabs)
@@ -173,10 +173,8 @@ public class BridgeClient
 				t.add("slots", slotsArr);
 				tabsArr.add(t);
 			}
-			if (tabsArr.size() > 0)
-			{
-				payload.add("tabs", tabsArr);
-			}
+			// Sent even when empty, so tabs deleted in game don't linger from an earlier sync
+			payload.add("tabs", tabsArr);
 		}
 
 		return payload;

@@ -126,7 +126,7 @@ public class BankMaxxingBridgePanel extends PluginPanel
 			new EmptyBorder(6, 6, 6, 6)
 		));
 		statusArea.setAlignmentX(Component.LEFT_ALIGNMENT);
-		statusArea.setText("Only Item IDs, names & quantities are sent when you click Sync. Never your RSN.");
+		statusArea.setText("Only Item IDs, names, quantities & your bank tag tabs are sent when you click Sync. Never your RSN.");
 		content.add(statusArea);
 
 		add(content, BorderLayout.NORTH);
