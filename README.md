@@ -2,14 +2,21 @@
 
 Optional open-source RuneLite bridge plugin for **[BankMaxxing Web Studio](https://bankmaxxing-api-900045045030.us-east1.run.app)**.
 
-All layout design, visual 8-column editing, and AI assistance live in the BankMaxxing Web Studio. This plugin is intentionally minimal and auditable so you can sync your bank and apply finished **Bank Tags** & **Bank Tag Layouts** cleanly without copy-pasting strings.
+All layout design, visual 8-column editing, and AI assistance live in the BankMaxxing Web Studio. This plugin is intentionally minimal and auditable so you can sync your bank and apply finished **Bank Tags** and their layouts cleanly without copy-pasting strings.
 
 ## What This Plugin Does
 
 1. **Read-Only Bank Scan:** Caches your bank's unique item IDs, names, and quantities locally when you open your bank in-game.
 2. **Explicit 1-Click Sync:** When you click **1. Sync Bank to Studio**, sends your item list to your 6-character Pair Code session.
-3. **Pull & Apply with Auto-Backup:** When you click **3. Pull & Apply Layouts**, previews every tab, saves a local JSON backup in `~/.runelite/bankmaxxing-backups/`, and writes your tabs via RuneLite's `ConfigManager`.
-4. **1-Click Restore & Offline TSV:** Restore your previous tag setup anytime, or copy your bank TSV to clipboard without touching the network.
+3. **Pull & Apply with Auto-Backup:** When you click **3. Pull & Apply Layouts** with your bank closed, previews every tab, saves a local JSON backup in `~/.runelite/bankmaxxing-backups/`, and writes your tabs via RuneLite's `ConfigManager`.
+4. **Restore & Offline TSV:** Restore your previous tag setup anytime, or copy your bank TSV to clipboard without touching the network.
+
+## Layouts and Your Own Tabs
+
+* Layouts are written for RuneLite's built-in **Bank Tags** plugin, so no Hub plugin is needed. The **Bank Tag Layouts** Hub plugin shows the same layouts.
+* Your own tag tabs are not overwritten. A pulled tab with the same name is added as `name_2`.
+* Pulling a tab again removes the tags this plugin added for items that are no longer in it. Tags you added yourself stay, and their items are placed below the design.
+* **Replace Existing Tabs on Apply** (off by default) deletes your tag tabs first.
 
 ## Privacy & RuneLite Compliance
 
@@ -20,5 +27,8 @@ All layout design, visual 8-column editing, and AI assistance live in the BankMa
 ## Building & Testing
 
 ```bash
-gradle test build
+./gradlew build   # compile and test
+./gradlew run     # start a RuneLite development client with the plugin loaded
 ```
+
+On Windows, use `.\gradlew.bat` in place of `./gradlew`. You need JDK 11. To log in with a Jagex account, follow RuneLite's [Using Jagex Accounts](https://github.com/runelite/runelite/wiki/Using-Jagex-Accounts) page.

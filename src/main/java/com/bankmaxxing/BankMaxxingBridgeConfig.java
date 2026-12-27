@@ -24,7 +24,7 @@ public interface BankMaxxingBridgeConfig extends Config
 	@ConfigItem(
 		keyName = "replaceExistingTabs",
 		name = "Replace Existing Tabs on Apply",
-		description = "If enabled, clears existing Bank Tag Tabs before applying pulled layouts (an automatic backup is always saved first).",
+		description = "If enabled, deletes your existing tag tabs before applying pulled layouts (an automatic backup is always saved first).",
 		position = 2
 	)
 	default boolean replaceExistingTabs()

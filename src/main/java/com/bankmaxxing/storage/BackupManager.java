@@ -1,5 +1,9 @@
 package com.bankmaxxing.storage;
 
+import static com.bankmaxxing.storage.BankTagWriter.BANK_TAGS_GROUP;
+import static com.bankmaxxing.storage.BankTagWriter.BANK_TAG_LAYOUTS_GROUP;
+import static com.bankmaxxing.storage.BankTagWriter.BRIDGE_GROUP;
+
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import java.io.IOException;
@@ -22,8 +26,8 @@ import net.runelite.client.config.ConfigManager;
 
 public class BackupManager
 {
-	private static final String BANK_TAGS_GROUP = "banktags";
-	private static final String BANK_TAG_LAYOUTS_GROUP = "banktaglayouts";
+	private static final String BACKUP_PREFIX = "backup-";
+	private static final String BEFORE_RESTORE_PREFIX = "before-restore-";
 	private static final DateTimeFormatter TS_FMT =
 		DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneId.systemDefault());
 	private static final Type MAP_TYPE = new TypeToken<Map<String, String>>() {}.getType();
@@ -46,33 +50,30 @@ public class BackupManager
 
 	public Path createBackup() throws IOException
 	{
-		Files.createDirectories(backupDir);
-		Map<String, String> snapshot = new LinkedHashMap<>();
-
-		collectGroup(BANK_TAGS_GROUP, "", snapshot);
-		collectGroup(BANK_TAG_LAYOUTS_GROUP, "layout_", snapshot);
-
-		String filename = "backup-" + TS_FMT.format(Instant.now()) + ".json";
-		Path out = backupDir.resolve(filename);
-		Files.write(out, gson.toJson(snapshot).getBytes(StandardCharsets.UTF_8));
-		return out;
+		return writeSnapshot(BACKUP_PREFIX);
 	}
 
-	public Optional<Path> restoreLatestBackup() throws IOException
+	public Optional<Path> latestBackup() throws IOException
 	{
 		if (!Files.exists(backupDir))
 		{
 			return Optional.empty();
 		}
-
-		Optional<Path> latest;
 		try (Stream<Path> stream = Files.list(backupDir))
 		{
-			latest = stream
-				.filter(p -> p.getFileName().toString().startsWith("backup-") && p.getFileName().toString().endsWith(".json"))
+			return stream
+				.filter(p -> p.getFileName().toString().startsWith(BACKUP_PREFIX) && p.getFileName().toString().endsWith(".json"))
 				.max(Comparator.comparing(p -> p.getFileName().toString()));
 		}
+	}
 
+	/**
+	 * Puts bank tags back to the latest backup. The state being replaced is saved first
+	 * under a separate name, so it can be recovered by hand.
+	 */
+	public Optional<Path> restoreLatestBackup() throws IOException
+	{
+		Optional<Path> latest = latestBackup();
 		if (latest.isEmpty())
 		{
 			return Optional.empty();
@@ -85,6 +86,7 @@ public class BackupManager
 			return Optional.empty();
 		}
 
+		writeSnapshot(BEFORE_RESTORE_PREFIX);
 		clearCurrentTagData();
 		for (Map.Entry<String, String> entry : snapshot.entrySet())
 		{
@@ -100,12 +102,31 @@ public class BackupManager
 		return latest;
 	}
 
-	public void clearCurrentTagData()
+	private Path writeSnapshot(String filePrefix) throws IOException
 	{
-		clearGroup(BANK_TAGS_GROUP, "item_");
-		clearGroup(BANK_TAGS_GROUP, "icon_");
-		configManager.unsetConfiguration(BANK_TAGS_GROUP, "tagtabs");
-		clearGroup(BANK_TAG_LAYOUTS_GROUP, "layout_");
+		Files.createDirectories(backupDir);
+		Map<String, String> snapshot = new LinkedHashMap<>();
+
+		collectGroup(BANK_TAGS_GROUP, "", snapshot);
+		collectGroup(BANK_TAG_LAYOUTS_GROUP, BankTagWriter.LAYOUT_PREFIX, snapshot);
+		collectGroup(BRIDGE_GROUP, BankTagWriter.OWNED_PREFIX, snapshot);
+		collectGroup(BRIDGE_GROUP, BankTagWriter.ADDED_PREFIX, snapshot);
+
+		Path out = backupDir.resolve(filePrefix + TS_FMT.format(Instant.now()) + ".json");
+		Files.write(out, gson.toJson(snapshot).getBytes(StandardCharsets.UTF_8));
+		return out;
+	}
+
+	private void clearCurrentTagData()
+	{
+		configManager.unsetConfiguration(BANK_TAGS_GROUP, BankTagWriter.TAG_TABS_KEY);
+		clearGroup(BANK_TAGS_GROUP, BankTagWriter.ITEM_PREFIX);
+		clearGroup(BANK_TAGS_GROUP, BankTagWriter.ICON_PREFIX);
+		clearGroup(BANK_TAGS_GROUP, BankTagWriter.LAYOUT_PREFIX);
+		clearGroup(BANK_TAGS_GROUP, BankTagWriter.HIDDEN_PREFIX);
+		clearGroup(BANK_TAG_LAYOUTS_GROUP, BankTagWriter.LAYOUT_PREFIX);
+		clearGroup(BRIDGE_GROUP, BankTagWriter.OWNED_PREFIX);
+		clearGroup(BRIDGE_GROUP, BankTagWriter.ADDED_PREFIX);
 	}
 
 	private void collectGroup(String group, String keyPrefix, Map<String, String> out)

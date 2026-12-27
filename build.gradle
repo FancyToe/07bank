@@ -22,6 +22,7 @@ dependencies {
     annotationProcessor 'org.projectlombok:lombok:1.18.30'
 
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.mockito:mockito-core:3.12.4'
     testImplementation group: 'net.runelite', name: 'client', version: runeLiteVersion
     testImplementation group: 'net.runelite', name: 'jshell', version: runeLiteVersion
 }
@@ -32,4 +33,13 @@ version = '1.0.0'
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
     options.release.set(11)
+}
+
+// Starts a RuneLite development client with this plugin loaded: gradlew run
+tasks.register('run', JavaExec) {
+    group = 'application'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.bankmaxxing.BankMaxxingBridgePluginTest'
+    jvmArgs '-ea'
+    args '--developer-mode'
 }
