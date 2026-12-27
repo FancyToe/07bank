@@ -6,7 +6,6 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -29,6 +28,7 @@ public class BridgeClient
 {
 	private static final MediaType JSON_TYPE = MediaType.parse("application/json; charset=utf-8");
 	private static final Pattern INVALID_TAG_CHARS = Pattern.compile("[^a-z0-9_\\- ]");
+	private static final Gson PARSER_GSON = new Gson();
 	private static final int MAX_SLOT_INDEX = 799;
 
 	private final OkHttpClient httpClient;
@@ -110,8 +110,8 @@ public class BridgeClient
 			{
 				throw new IOException(extractError(body, "Sync failed (HTTP " + resp.code() + ")"));
 			}
-			JsonObject obj = JsonParser.parseString(body).getAsJsonObject();
-			return obj.has("syncedItems") ? obj.get("syncedItems").getAsInt() : bankItems.size();
+			JsonObject obj = gson.fromJson(body, JsonObject.class);
+			return obj != null && obj.has("syncedItems") ? obj.get("syncedItems").getAsInt() : bankItems.size();
 		}
 	}
 
@@ -139,7 +139,11 @@ public class BridgeClient
 
 	static PulledLayout parsePulledLayout(String json)
 	{
-		JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+		JsonObject root = PARSER_GSON.fromJson(json, JsonObject.class);
+		if (root == null)
+		{
+			return new PulledLayout(false, "BankMaxxing Layout", new ArrayList<>());
+		}
 		boolean hasPending = root.has("hasPendingLayout") && root.get("hasPendingLayout").getAsBoolean();
 		String planTitle = root.has("planTitle") && !root.get("planTitle").isJsonNull()
 			? root.get("planTitle").getAsString()
@@ -215,8 +219,8 @@ public class BridgeClient
 	{
 		try
 		{
-			JsonObject obj = JsonParser.parseString(body).getAsJsonObject();
-			if (obj.has("error") && !obj.get("error").isJsonNull())
+			JsonObject obj = PARSER_GSON.fromJson(body, JsonObject.class);
+			if (obj != null && obj.has("error") && !obj.get("error").isJsonNull())
 			{
 				return obj.get("error").getAsString();
 			}
